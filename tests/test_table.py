@@ -21,7 +21,7 @@ from .oxml.unitdata.table import a_gridCol, a_tbl, a_tblGrid, a_tc, a_tr
 from .oxml.unitdata.text import a_p
 from .unitutil.cxml import element, xml
 from .unitutil.file import snippet_seq
-from .unitutil.mock import instance_mock, property_mock
+from .unitutil.mock import class_mock, instance_mock, property_mock
 
 
 class DescribeTable(object):
@@ -856,6 +856,14 @@ class Describe_Rows(object):
         for idx in range(-row_count, row_count):
             row = rows[idx]
             assert isinstance(row, _Row)
+
+    def it_makes_only_the_row_it_is_asked_for(self, request):
+        tbl = _tbl_bldr(rows=3, cols=2).element
+        rows = _Rows(tbl, None)
+        _Row_ = class_mock(request, 'docx.table._Row')
+        row = rows[1]
+        _Row_.assert_called_once_with(tbl.tr_lst[1], rows)
+        assert row is _Row_.return_value
 
     def it_provides_sliced_access_to_rows(self, slice_fixture):
         rows, start, end, expected_count = slice_fixture
