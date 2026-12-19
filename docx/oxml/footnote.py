@@ -27,7 +27,8 @@ class CT_Footnotes(BaseOxmlElement):
         return new_f
 
     def get_by_id(self, id):
-        found = self.xpath(f'w:footnote[@w:id="{id}"]')
+        xpath = 'w:footnote[@w:id=$id]'
+        found = self.xpath(xpath, id=str(id))
         if not found:
             return None
         return found[0]

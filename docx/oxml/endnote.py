@@ -27,7 +27,8 @@ class CT_Endnotes(BaseOxmlElement):
         return new_e
 
     def get_by_id(self, id):
-        found = self.xpath(f'w:endnote[@w:id="{id}"]')
+        xpath = 'w:endnote[@w:id=$id]'
+        found = self.xpath(xpath, id=str(id))
         if not found:
             return None
         return found[0]

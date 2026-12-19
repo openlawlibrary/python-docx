@@ -370,17 +370,16 @@ class CT_SectPr(BaseOxmlElement):
 
     def get_footerReference(self, type_):
         """Return footerReference element of *type_* or None if not present."""
-        path = "./w:footerReference[@w:type='%s']" % WD_HEADER_FOOTER.to_xml(type_)
-        footerReferences = self.xpath(path)
+        path = "./w:footerReference[@w:type=$type]"
+        footerReferences = self.xpath(path, type=WD_HEADER_FOOTER.to_xml(type_))
         if not footerReferences:
             return None
         return footerReferences[0]
 
     def get_headerReference(self, type_):
         """Return headerReference element of *type_* or None if not present."""
-        matching_headerReferences = self.xpath(
-            "./w:headerReference[@w:type='%s']" % WD_HEADER_FOOTER.to_xml(type_)
-        )
+        path = "./w:headerReference[@w:type=$type]"
+        matching_headerReferences = self.xpath(path, type=WD_HEADER_FOOTER.to_xml(type_))
         if len(matching_headerReferences) == 0:
             return None
         return matching_headerReferences[0]

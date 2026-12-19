@@ -11,6 +11,7 @@ from __future__ import (
 import pytest
 
 from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml.ns import qn
 
 from ..unitutil.cxml import element, xml
 
@@ -22,6 +23,16 @@ class DescribeCT_Styles(object):
         style = styles.add_style_of_type(name, style_type, builtin)
         assert styles.xml == expected_xml
         assert style is styles[-1]
+
+    def it_finds_a_style_whose_id_has_both_kinds_of_quote(self):
+        styles = element('w:styles/(w:style,w:style)')
+        styles[1].set(qn('w:styleId'), 'a"b\'c')
+        assert styles.get_by_id('a"b\'c') is styles[1]
+
+    def it_finds_a_style_whose_name_has_both_kinds_of_quote(self):
+        styles = element('w:styles/(w:style/w:name,w:style/w:name)')
+        styles[1][0].set(qn('w:val'), 'a"b\'c')
+        assert styles.get_by_name('a"b\'c') is styles[1]
 
     # fixtures -------------------------------------------------------
 
