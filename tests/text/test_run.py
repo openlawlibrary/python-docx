@@ -252,7 +252,7 @@ class DescribeRun(object):
     @pytest.fixture(params=[
         ('w:r', ''),
         ('w:r/w:t"foobar"', 'foobar'),
-        ('w:r/(w:t"abc", w:tab, w:t"def", w:cr)', 'abc\tdef\n'),
+        ('w:r/(w:t"abc", w:tab, w:t"def", w:cr)', 'abc\tdef\r'),
         ('w:r/(w:br{w:type=page}, w:t"abc", w:t"def", w:tab)', '\nabcdef\t'),
     ])
     def text_get_fixture(self, request):
@@ -264,7 +264,7 @@ class DescribeRun(object):
         ('abc  def', 'w:r/w:t"abc  def"'),
         ('abc\tdef', 'w:r/(w:t"abc", w:tab, w:t"def")'),
         ('abc\ndef', 'w:r/(w:t"abc", w:br,  w:t"def")'),
-        ('abc\rdef', 'w:r/(w:t"abc", w:br,  w:t"def")'),
+        ('abc\rdef', 'w:r/(w:t"abc", w:cr,  w:t"def")'),
     ])
     def text_set_fixture(self, request):
         new_text, expected_cxml = request.param

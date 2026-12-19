@@ -261,7 +261,7 @@ class DescribeParagraph(object):
         ('w:p/w:r/(w:t"fo ", w:t"bar")', 'fo bar'),
         ('w:p/w:r/(w:t"foo", w:tab, w:t"bar")', 'foo\tbar'),
         ('w:p/w:r/(w:t"foo", w:br,  w:t"bar")', 'foo\nbar'),
-        ('w:p/w:r/(w:t"foo", w:cr,  w:t"bar")', 'foo\nbar'),
+        ('w:p/w:r/(w:t"foo", w:cr,  w:t"bar")', 'foo\rbar'),
         ('w:p/(w:ins/w:r/w:t"(f)", w:r/w:t" foo")', '(f) foo'),
         ('w:p/(w:r/w:t"foo", w:moveTo/w:r/w:t" bar")', 'foo bar'),
         ('w:p/(w:r/w:t"foo", w:del/w:r/w:delText" bar")', 'foo'),
@@ -277,7 +277,7 @@ class DescribeParagraph(object):
         paragraph = Paragraph(element('w:p'), None)
         paragraph.add_run('must not appear in result')
         new_text_value = 'foo\tbar\rbaz\n'
-        expected_text_value = 'foo\tbar\nbaz\n'
+        expected_text_value = 'foo\tbar\rbaz\n'
         return paragraph, new_text_value, expected_text_value
 
     # fixture components ---------------------------------------------
