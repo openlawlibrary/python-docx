@@ -56,9 +56,11 @@ class DescribeDocument(object):
         assert paragraph is paragraph_
 
     def it_can_add_a_paragraph(self, add_paragraph_fixture):
-        document, text, style, paragraph_ = add_paragraph_fixture
-        paragraph = document.add_paragraph(text, style)
-        document._body.add_paragraph.assert_called_once_with(text, style)
+        document, text, style, prev_p, ilvl, paragraph_ = add_paragraph_fixture
+        paragraph = document.add_paragraph(text, style, prev_p, ilvl)
+        document._body.add_paragraph.assert_called_once_with(
+            text, style, prev_p, ilvl
+        )
         assert paragraph is paragraph_
 
     def it_can_add_a_picture(self, add_picture_fixture):
@@ -159,15 +161,16 @@ class DescribeDocument(object):
         return level, style
 
     @pytest.fixture(params=[
-        ('',         None),
-        ('',         'Heading 1'),
-        ('foo\rbar', 'Body Text'),
+        ('',         None,        None,       None),
+        ('',         'Heading 1', None,       None),
+        ('foo\rbar', 'Body Text', None,       None),
+        ('foo',      'List',      'prev_p_',  1),
     ])
     def add_paragraph_fixture(self, request, body_prop_, paragraph_):
-        text, style = request.param
+        text, style, prev_p, ilvl = request.param
         document = Document(None, None)
         body_prop_.return_value.add_paragraph.return_value = paragraph_
-        return document, text, style, paragraph_
+        return document, text, style, prev_p, ilvl, paragraph_
 
     @pytest.fixture
     def add_picture_fixture(self, request, add_paragraph_, run_, picture_):
