@@ -165,7 +165,7 @@ class DescribeParagraph(object):
 
     @pytest.fixture(params=[
         ('w:p', WD_ALIGN_PARAGRAPH.LEFT,
-         'w:p/w:pPr/w:jc{w:val=left}'),
+         'w:p/w:pPr/w:jc{w:val=start}'),
         ('w:p/w:pPr/w:jc{w:val=left}', WD_ALIGN_PARAGRAPH.CENTER,
          'w:p/w:pPr/w:jc{w:val=center}'),
         ('w:p/w:pPr/w:jc{w:val=left}', None,

@@ -163,9 +163,9 @@ class DescribeTable(object):
 
     @pytest.fixture(params=[
         ('w:tbl/w:tblPr', WD_TABLE_ALIGNMENT.LEFT,
-         'w:tbl/w:tblPr/w:jc{w:val=left}'),
+         'w:tbl/w:tblPr/w:jc{w:val=start}'),
         ('w:tbl/w:tblPr/w:jc{w:val=left}', WD_TABLE_ALIGNMENT.RIGHT,
-         'w:tbl/w:tblPr/w:jc{w:val=right}'),
+         'w:tbl/w:tblPr/w:jc{w:val=end}'),
         ('w:tbl/w:tblPr/w:jc{w:val=right}', None,
          'w:tbl/w:tblPr'),
     ])
