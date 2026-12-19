@@ -62,7 +62,9 @@ class DescribeImage(object):
         image = Image._from_stream(stream_, blob_, filename_in)
 
         _ImageHeaderFactory_.assert_called_once_with(stream_)
-        Image__init_.assert_called_once_with(ANY, blob_, filename_out, image_header_)
+        Image__init_.assert_called_once_with(
+            ANY, blob_, filename_out, image_header_, image_header_.content_type
+        )
         assert isinstance(image, Image)
 
     def it_provides_access_to_the_image_blob(self):
