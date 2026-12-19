@@ -67,12 +67,9 @@ class DescribeParagraph(object):
         assert paragraph_format is paragraph_format_
 
     def it_provides_access_to_the_runs_it_contains(self, runs_fixture):
-        paragraph, Run_, r_, r_2_, run_, run_2_ = runs_fixture
+        paragraph, expected_rs = runs_fixture
         runs = paragraph.runs
-        assert Run_.mock_calls == [
-            call(r_, paragraph), call(r_2_, paragraph)
-        ]
-        assert runs == [run_, run_2_]
+        assert [run._r for run in runs] == expected_rs
 
     def it_can_add_a_run_to_itself(self, add_run_fixture):
         paragraph, text, style, style_prop_, expected_xml = add_run_fixture
@@ -222,10 +219,11 @@ class DescribeParagraph(object):
         return paragraph, ParagraphFormat_, paragraph_format_
 
     @pytest.fixture
-    def runs_fixture(self, p_, Run_, r_, r_2_, runs_):
-        paragraph = Paragraph(p_, None)
-        run_, run_2_ = runs_
-        return paragraph, Run_, r_, r_2_, run_, run_2_
+    def runs_fixture(self):
+        p = element('w:p/(w:r/w:t"a",w:hyperlink/w:r/w:t"b",w:r/w:t"c")')
+        paragraph = Paragraph(p, None)
+        r, hyperlink, r_2 = p
+        return paragraph, [r, hyperlink[0], r_2]
 
     @pytest.fixture
     def style_get_fixture(self, part_prop_):
@@ -318,13 +316,6 @@ class DescribeParagraph(object):
         )
 
     @pytest.fixture
-    def Run_(self, request, runs_):
-        run_, run_2_ = runs_
-        return class_mock(
-            request, 'docx.text.paragraph.Run', side_effect=[run_, run_2_]
-        )
-
-    @pytest.fixture
     def r_(self, request):
         return instance_mock(request, CT_R)
 
@@ -335,12 +326,6 @@ class DescribeParagraph(object):
     @pytest.fixture
     def run_style_prop_(self, request):
         return property_mock(request, Run, 'style')
-
-    @pytest.fixture
-    def runs_(self, request):
-        run_ = instance_mock(request, Run, name='run_')
-        run_2_ = instance_mock(request, Run, name='run_2_')
-        return run_, run_2_
 
     # footnote and endnote fixtures ---------------------------------
 
