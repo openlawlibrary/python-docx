@@ -711,10 +711,9 @@ class Describe_Row(object):
         assert row._tr.xml == expected_xml
 
     def it_provides_access_to_its_cells(self, cells_fixture):
-        row, row_idx, expected_cells = cells_fixture
+        row, expected_tcs = cells_fixture
         cells = row.cells
-        row.table.row_cells.assert_called_once_with(row_idx)
-        assert cells == expected_cells
+        assert [cell._tc for cell in cells] == expected_tcs
 
     def it_provides_access_to_the_table_it_belongs_to(self, table_fixture):
         row, table_ = table_fixture
@@ -727,12 +726,10 @@ class Describe_Row(object):
     # fixtures -------------------------------------------------------
 
     @pytest.fixture
-    def cells_fixture(self, _index_, table_prop_, table_):
-        row = _Row(None, None)
-        _index_.return_value = row_idx = 6
-        expected_cells = (1, 2, 3)
-        table_.row_cells.return_value = list(expected_cells)
-        return row, row_idx, expected_cells
+    def cells_fixture(self):
+        tr = element('w:tr/(w:tc/w:tcPr/w:gridSpan{w:val=2},w:tc)')
+        row = _Row(tr, None)
+        return row, tr.tc_lst
 
     @pytest.fixture(params=[
         ('w:tr',                               None),
