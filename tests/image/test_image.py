@@ -71,8 +71,8 @@ class DescribeImage(object):
         assert image.blob == blob
 
     def it_knows_the_image_content_type(self, content_type_fixture):
-        image_header_, content_type = content_type_fixture
-        image = Image(None, None, image_header_)
+        content_type = content_type_fixture
+        image = Image(None, None, None, content_type)
         assert image.content_type == content_type
 
     def it_knows_the_image_px_dimensions(self, dimensions_fixture):
@@ -133,10 +133,8 @@ class DescribeImage(object):
     # fixtures -------------------------------------------------------
 
     @pytest.fixture
-    def content_type_fixture(self, image_header_):
-        content_type = 'image/foobar'
-        image_header_.content_type = content_type
-        return image_header_, content_type
+    def content_type_fixture(self):
+        return 'image/foobar'
 
     @pytest.fixture
     def dimensions_fixture(self, image_header_):
