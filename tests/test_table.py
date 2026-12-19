@@ -188,13 +188,13 @@ class DescribeTable(object):
 
     @pytest.fixture(params=[
         ('w:tbl/w:tblPr', True,
-         'w:tbl/w:tblPr/w:tblLayout{w:type=autofit}'),
+         'w:tbl/w:tblPr/(w:tblW{w:type=auto},w:tblLayout{w:type=autofit})'),
         ('w:tbl/w:tblPr', False,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
         ('w:tbl/w:tblPr', None,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
         ('w:tbl/w:tblPr/w:tblLayout{w:type=fixed}', True,
-         'w:tbl/w:tblPr/w:tblLayout{w:type=autofit}'),
+         'w:tbl/w:tblPr/(w:tblW{w:type=auto},w:tblLayout{w:type=autofit})'),
         ('w:tbl/w:tblPr/w:tblLayout{w:type=autofit}', False,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
     ])
