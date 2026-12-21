@@ -4,6 +4,7 @@
 
 from __future__ import absolute_import, division, print_function, unicode_literals
 
+from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.text.paragraph import CT_P
@@ -49,6 +50,12 @@ class DescribeParagraph(object):
     def it_can_replace_the_text_it_contains(self, text_set_fixture):
         paragraph, text, expected_text = text_set_fixture
         paragraph.text = text
+        assert paragraph.text == expected_text
+
+    def it_reads_its_text_again_after_a_change_to_it(self, text_change_fixture):
+        paragraph, change, expected_text = text_change_fixture
+        assert paragraph.text == '  abc  '
+        change(paragraph)
         assert paragraph.text == expected_text
 
     def it_knows_its_alignment_value(self, alignment_get_fixture):
@@ -271,6 +278,25 @@ class DescribeParagraph(object):
         p_cxml, expected_text_value = request.param
         paragraph = Paragraph(element(p_cxml), None)
         return paragraph, expected_text_value
+
+    @pytest.fixture(params=[
+        (lambda p: p.add_run('d'),                        '  abc  d'),
+        (lambda p: p.clear(),                             ''),
+        (lambda p: p.remove_text(0, 2),                   'abc  '),
+        (lambda p: p.replace_char('a', 'x'),              '  xbc  '),
+        (lambda p: p.replace_chars(('a', 'x'), ('b', 'y')), '  xyc  '),
+        (lambda p: p.insert_text(2, 'z'),                 '  zabc  '),
+        (lambda p: p.replace_text('abc', 'def'),          '  def  '),
+        (lambda p: p.lstrip(),                            'abc  '),
+        (lambda p: p.rstrip(),                            '  abc'),
+        (lambda p: p.strip(),                             'abc'),
+        (lambda p: setattr(p, 'text', 'new'),             'new'),
+        (lambda p: setattr(p, 'number', '1.'),            '1.  abc  '),
+    ])
+    def text_change_fixture(self, request):
+        change, expected_text = request.param
+        paragraph = Document().add_paragraph('  abc  ')
+        return paragraph, change, expected_text
 
     @pytest.fixture
     def text_set_fixture(self):
