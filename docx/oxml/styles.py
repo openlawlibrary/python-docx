@@ -300,8 +300,12 @@ class CT_Styles(BaseOxmlElement):
     #: False when a change has made `_styles_by_id` stale.
     _styles_by_id_current = False
 
+    #: The cached default style of each type, or None.
+    _defaults = None
+
     def _invalidate_caches(self):
         self._styles_by_id_current = False
+        self._defaults = None
 
     def styles_by_id(self):
         """
@@ -339,15 +343,17 @@ class CT_Styles(BaseOxmlElement):
     def default_for(self, style_type):
         """
         Return `w:style[@w:type="*{style_type}*][-1]` or |None| if not found.
+        The default of each type is cached, and any change in this element
+        invalidates the cache.
         """
-        default_styles_for_type = [
-            s for s in self._iter_styles()
-            if s.type == style_type and s.default
-        ]
-        if not default_styles_for_type:
-            return None
-        # spec calls for last default in document order
-        return default_styles_for_type[-1]
+        defaults = self._defaults
+        if defaults is None:
+            defaults = self._defaults = {}
+            for style in self._iter_styles():
+                if style.default:
+                    # spec calls for last default in document order
+                    defaults[style.type] = style
+        return defaults.get(style_type)
 
     def get_by_id(self, styleId):
         """

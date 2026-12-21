@@ -13,10 +13,12 @@ import weakref
 import pytest
 
 from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml.ns import qn
 from docx.oxml.styles import CT_Style, CT_Styles
 
 from ..unitutil.cxml import element, xml
 from ..unitutil.memory import class_state, no_cycle_collector
+from ..unitutil.mock import method_mock
 
 
 class DescribeCT_Styles(object):
@@ -39,6 +41,37 @@ class DescribeCT_Styles(object):
         _styles_with_caches()
         assert class_state(CT_Styles, CT_Style) == before
 
+    def it_finds_the_last_default_style_of_a_type(self):
+        styles = element(
+            'w:styles/(w:style{w:type=paragraph,w:default=1,w:styleId=A},'
+            'w:style{w:type=paragraph,w:default=1,w:styleId=B},'
+            'w:style{w:type=character,w:default=1,w:styleId=C})'
+        )
+        assert styles.default_for(WD_STYLE_TYPE.PARAGRAPH).styleId == 'B'
+
+    def it_looks_through_its_styles_once_until_they_change(self, request):
+        styles = element(
+            'w:styles/w:style{w:type=paragraph,w:default=1,w:styleId=A}'
+        )
+        iter_styles_ = method_mock(
+            request, CT_Styles, '_iter_styles',
+            side_effect=lambda self: iter(self.xpath('w:style')),
+        )
+        styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+        styles.default_for(WD_STYLE_TYPE.CHARACTER)
+        looks_before_change = iter_styles_.call_count
+        styles[0].set(qn('w:styleId'), 'B')
+        styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+        assert (looks_before_change, iter_styles_.call_count) == (1, 2)
+
+    def it_finds_the_default_style_again_after_a_change(
+            self, default_change_fixture):
+        styles, change, expected_style_id = default_change_fixture
+        assert styles.default_for(WD_STYLE_TYPE.PARAGRAPH).styleId == 'A'
+        change(styles)
+        default = styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+        assert getattr(default, 'styleId', None) == expected_style_id
+
     # fixtures -------------------------------------------------------
 
     @pytest.fixture(params=[
@@ -55,8 +88,36 @@ class DescribeCT_Styles(object):
         expected_xml = xml(expected_cxml)
         return styles, name, style_type, builtin, expected_xml
 
+    @pytest.fixture(params=[
+        (lambda styles: _style(styles, 'B').set(qn('w:default'), '1'), 'B'),
+        (lambda styles: _style(styles, 'A').attrib.pop(qn('w:default')), None),
+        (lambda styles: _style(styles, 'A').set(qn('w:type'), 'character'),
+         None),
+        (lambda styles: _style(styles, 'C').set(qn('w:type'), 'paragraph'),
+         'C'),
+        (lambda styles: styles.remove(_style(styles, 'A')), None),
+        (lambda styles: styles.append(
+            element('w:style{w:type=paragraph,w:default=1,w:styleId=D}')),
+         'D'),
+        (lambda styles: styles.add_style_of_type(
+            'D', WD_STYLE_TYPE.PARAGRAPH, False).set(qn('w:default'), '1'),
+         'D'),
+    ])
+    def default_change_fixture(self, request):
+        change, expected_style_id = request.param
+        styles = element(
+            'w:styles/(w:style{w:type=paragraph,w:default=1,w:styleId=A},'
+            'w:style{w:type=paragraph,w:styleId=B},'
+            'w:style{w:type=character,w:default=1,w:styleId=C})'
+        )
+        return styles, change, expected_style_id
+
 
 # helpers ------------------------------------------------------------
+
+def _style(styles, style_id):
+    return styles.xpath('w:style[@w:styleId="%s"]' % style_id)[0]
+
 
 def _styles_with_caches():
     styles = element(
