@@ -15,6 +15,7 @@ from docx.oxml import (
 )
 from docx.oxml.ns import qn
 from docx.oxml.shared import BaseOxmlElement
+from docx.oxml.xmlchemy import ChangeTrackingElement
 
 
 class DescribeOxmlElement(object):
@@ -106,7 +107,19 @@ class DescribeRegisterElementCls(object):
         register_element_cls('a:foo', CustElmCls)
         foo = parse_xml(xml_text)
         assert type(foo) is CustElmCls
-        assert type(foo.find(qn('a:bar'))) is etree._Element
+
+    def it_gives_the_change_hooks_to_elements_with_no_class(self, xml_text):
+        register_element_cls('a:foo', CustElmCls)
+        foo = parse_xml(xml_text)
+        assert type(foo.find(qn('a:bar'))) is ChangeTrackingElement
+
+    def it_keeps_the_lxml_interface_of_elements_with_no_class(self):
+        mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+        foo = parse_xml(
+            '<x:foo xmlns:x="%s"><x:bar/></x:foo>' % mc
+        )
+        assert repr(foo).startswith('<Element {%s}foo at 0x' % mc)
+        assert foo.xpath('x:bar', namespaces={'x': mc}) == [foo[0]]
 
     # fixture components ---------------------------------------------
 

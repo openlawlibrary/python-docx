@@ -4,11 +4,18 @@
 
 from __future__ import absolute_import, division, print_function, unicode_literals
 
+import gc
+import weakref
+from copy import deepcopy
+
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.oxml.text.paragraph import CT_P
 from docx.oxml.text.run import CT_R
+from docx.oxml.xmlchemy import BaseOxmlElement, ChangeTrackingElement
 from docx.oxml.text.font import CT_RPr
 from docx.parts.document import DocumentPart
 from docx.text.paragraph import Paragraph
@@ -18,12 +25,50 @@ from docx.text.run import Run
 import pytest
 
 from ..unitutil.cxml import element, xml
+from ..unitutil.memory import class_state, no_cycle_collector
 from ..unitutil.mock import (
     call, class_mock, instance_mock, method_mock, property_mock
 )
 
 
 class DescribeParagraph(object):
+
+    def it_lets_its_document_be_collected_once_nothing_holds_it(self):
+        document = _document_with_a_list()
+        paragraphs = [_read(paragraph) for paragraph in document.paragraphs]
+        refs = [weakref.ref(document)] + [
+            weakref.ref(e)
+            for part in document.part.package.iter_parts()
+            if hasattr(part, '_element')
+            for e in part._element.iter()
+        ]
+        del document, paragraphs
+        gc.collect()
+        assert [ref() for ref in refs] == [None] * len(refs)
+
+    def it_is_freed_with_its_caches_once_nothing_holds_it(self):
+        document = _document_with_a_list()
+        paragraph = _read(document.paragraphs[0])
+        refs = [weakref.ref(e) for e in paragraph._p.iter()]
+        with no_cycle_collector():
+            del paragraph
+            assert [ref() for ref in refs] == [None] * len(refs)
+
+    def it_keeps_its_caches_out_of_its_classes(self):
+        classes = (
+            Paragraph, Run, CT_P, CT_R, BaseOxmlElement, ChangeTrackingElement
+        )
+        before = class_state(*classes)
+        for paragraph in _document_with_a_list().paragraphs:
+            _read(paragraph).strip()
+        assert class_state(*classes) == before
+
+    def it_does_not_carry_its_caches_into_a_copy_of_its_element(self):
+        paragraph = Paragraph(element('w:p/(w:r/w:t"Page ",w:r/w:t"10")'), None)
+        paragraph.text, [run.text for run in paragraph.runs]
+        copy = Paragraph(deepcopy(paragraph._p), None)
+        copy.runs[0].text = 'Side '
+        assert (paragraph.text, copy.text) == ('Page 10', 'Side 10')
 
     def it_knows_its_paragraph_style(self, style_get_fixture):
         paragraph, style_id_, style_ = style_get_fixture
@@ -57,6 +102,98 @@ class DescribeParagraph(object):
         assert paragraph.text == '  abc  '
         change(paragraph)
         assert paragraph.text == expected_text
+
+    def it_reads_the_text_of_its_runs_once_until_they_change(self, request):
+        text_ = property_mock(request, CT_R, 'text', return_value='ab')
+        paragraph = Paragraph(element('w:p/w:r/w:t"ab"'), None)
+        paragraph.text, paragraph.text
+        reads_before_change = text_.call_count
+        paragraph._p[0].set(qn('w:rsidR'), '00000001')
+        paragraph.text
+        assert (reads_before_change, text_.call_count) == (1, 2)
+
+    def it_reads_its_text_again_after_a_change_to_its_xml(
+            self, xml_change_fixture):
+        paragraph, change, expected_text = xml_change_fixture
+        assert paragraph.text == 'abcd'
+        change(paragraph._p)
+        assert paragraph.text == expected_text
+
+    def it_reads_its_text_again_after_a_change_to_one_of_its_runs(self):
+        paragraph = Paragraph(element('w:p/(w:r/w:t"ab",w:r/w:t"cd")'), None)
+        run = paragraph.runs[0]
+        assert paragraph.text == 'abcd'
+        run.text = 'x'
+        assert paragraph.text == 'xcd'
+
+    def it_reads_its_text_again_after_a_change_to_a_symbol(
+            self, symbol_change_fixture):
+        paragraph, change, expected_text = symbol_change_fixture
+        assert paragraph.text == '\u2022'
+        change(paragraph._p.xpath('.//w:sym')[0])
+        assert paragraph.text == expected_text
+
+    def it_reads_its_text_again_after_a_run_moves_to_another_paragraph(self):
+        body = element(
+            'w:body/(w:p/(w:r/w:t"ab",w:r/w:t"cd"),w:p/w:r/w:t"ef")'
+        )
+        first, second = [Paragraph(p, None) for p in body.xpath('./w:p')]
+        assert (first.text, second.text) == ('abcd', 'ef')
+        second._p.append(first._p.xpath('./w:r')[0])
+        assert (first.text, second.text) == ('cd', 'efab')
+
+    def it_reads_its_text_again_after_a_change_in_a_tag_with_no_class(self):
+        # neither w:smartTag nor w:ins has a class of its own
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:t"ab",w:smartTag/w:r/w:t"cd",w:ins/w:r/w:t"ef")'
+        ), None)
+        assert paragraph.text == 'abcdef'
+        paragraph._p.xpath('./w:smartTag')[0].append(_new_r('g'))
+        paragraph._p.xpath('./w:ins')[0].insert(0, _new_r('h'))
+        assert paragraph.text == 'abcdghef'
+
+    def it_reads_its_number_again_after_it_is_set_to_None(self, request):
+        method_mock(request, CT_P, 'number', side_effect=['1.', '2.'])
+        paragraph = Document().add_paragraph('x')
+        paragraph.number
+        paragraph.number = None
+        assert paragraph.number == '2.'
+
+    def it_reads_its_number_once_when_its_part_has_no_numbering(
+            self, request):
+        number_ = method_mock(
+            request, CT_P, 'number', side_effect=NotImplementedError
+        )
+        paragraph = Document().add_paragraph('x')
+        paragraph.number, paragraph.number
+        assert number_.call_count == 1
+
+    def it_reads_its_number_after_it_gets_a_list_style(self):
+        paragraph = Document().add_paragraph('Item')
+        paragraph.text
+        paragraph.style = 'List Number'
+        assert paragraph.text == '1.\tItem'
+
+    def it_reads_its_number_after_it_gets_a_list_level(self):
+        document = Document()
+        previous = document.add_paragraph('First', 'List Number')
+        previous.set_li_lvl(document.styles, None, 0)
+        paragraph = document.add_paragraph('Second')
+        paragraph.text
+        paragraph.set_li_lvl(document.styles, previous, 0)
+        assert paragraph.text == '2.\tSecond'
+
+    def it_reads_the_text_of_a_clone(self):
+        paragraph = Document().add_paragraph('abc')
+        clone = paragraph.clone()
+        assert clone.text == 'abc'
+
+    def it_shares_its_text_with_another_paragraph_of_the_same_xml(self):
+        p = element('w:p/w:r/w:t"ab"')
+        paragraph, other = Paragraph(p, None), Paragraph(p, None)
+        assert paragraph.text == 'ab'
+        other.runs[0].text = 'x'
+        assert paragraph.text == 'x'
 
     def it_knows_its_alignment_value(self, alignment_get_fixture):
         paragraph, expected_value = alignment_get_fixture
@@ -297,6 +434,45 @@ class DescribeParagraph(object):
         change, expected_text = request.param
         paragraph = Document().add_paragraph('  abc  ')
         return paragraph, change, expected_text
+
+    @pytest.fixture(params=[
+        (lambda p: setattr(_t(p, 0), 'text', 'x'),            'xcd'),
+        (lambda p: setattr(_t(p, 0), 'tag', qn('w:tab')),      '\tcd'),
+        (lambda p: _r(p, 0).append(_new_t('e')),               'abecd'),
+        (lambda p: _r(p, 0).insert(0, _new_t('e')),            'eabcd'),
+        (lambda p: _r(p, 0).extend([_new_t('e')]),             'abecd'),
+        (lambda p: _r(p, 0).remove(_t(p, 0)),                  'cd'),
+        (lambda p: _r(p, 0).clear(),                           'cd'),
+        (lambda p: _r(p, 0).__delitem__(0),                    'cd'),
+        (lambda p: _r(p, 0).__setitem__(0, _new_t('e')),       'ecd'),
+        (lambda p: _r(p, 0).replace(_t(p, 0), _new_t('e')),    'ecd'),
+        (lambda p: _t(p, 0).addnext(_new_t('e')),              'abecd'),
+        (lambda p: _t(p, 0).addprevious(_new_t('e')),          'eabcd'),
+        (lambda p: p.remove(_r(p, 0)),                         'cd'),
+        (lambda p: _r(p, 1).append(_t(p, 0)),                  'cdab'),
+    ])
+    def xml_change_fixture(self, request):
+        change, expected_text = request.param
+        paragraph = Paragraph(element('w:p/(w:r/w:t"ab",w:r/w:t"cd")'), None)
+        return paragraph, change, expected_text
+
+    @pytest.fixture(params=[
+        (lambda sym: sym.set(qn('w:char'), '0026'),                  '\xb6'),
+        (lambda sym: sym.attrib.__setitem__(qn('w:char'), '0026'),   '\xb6'),
+        (lambda sym: sym.attrib.update({qn('w:char'): '0026'}),      '\xb6'),
+        (lambda sym: sym.attrib.pop(qn('w:char')) and
+            sym.set(qn('w:char'), '0026'),                          '\xb6'),
+        (lambda sym: sym.attrib.__delitem__(qn('w:char')) or
+            sym.set(qn('w:char'), '0026'),                          '\xb6'),
+        (lambda sym: sym.attrib.clear() or
+            sym.attrib.update({qn('w:font'): 'WP TypographicSymbols',
+                               qn('w:char'): '0026'}),              '\xb6'),
+    ])
+    def symbol_change_fixture(self, request):
+        change, expected_text = request.param
+        p = element('w:p/w:r/w:sym{w:char=0024}')
+        p.xpath('.//w:sym')[0].set(qn('w:font'), 'WP TypographicSymbols')
+        return Paragraph(p, None), change, expected_text
 
     @pytest.fixture
     def text_set_fixture(self):
@@ -587,3 +763,36 @@ class DescribeParagraph_norm_left_indent(object):
         for child in parse_xml('<w:pPr %s>%s</w:pPr>' % (nsdecls('w'), pPr_xml)):
             paragraph._p.pPr.append(child)
         return paragraph, expected_inches
+
+
+def _document_with_a_list():
+    document = Document()
+    document.add_paragraph('Text')
+    document.add_paragraph('Item', 'List Number')
+    return document
+
+
+def _read(paragraph):
+    paragraph.text, paragraph.number, paragraph.style
+    [run.text for run in paragraph.runs]
+    return paragraph
+
+
+def _r(p, idx):
+    return p.xpath('./w:r')[idx]
+
+
+def _t(p, idx):
+    return p.xpath('./w:r/w:t')[idx]
+
+
+def _new_t(text):
+    t = OxmlElement('w:t')
+    t.text = text
+    return t
+
+
+def _new_r(text):
+    r = OxmlElement('w:r')
+    r.append(_new_t(text))
+    return r

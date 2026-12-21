@@ -46,8 +46,10 @@ class CustomProperties(object):
             elif isinstance(value, numbers.Number):
                 elmType = 'i4'
                 value = str(int(value))
-            prop = etree.SubElement( self._element, "property" )
-            elm = etree.SubElement(prop, '{%s}%s' %(NS_VT, elmType), nsmap = {'vt':NS_VT} )
+            prop = self._element.makeelement("property")
+            self._element.append(prop)
+            elm = prop.makeelement('{%s}%s' % (NS_VT, elmType), nsmap={'vt': NS_VT})
+            prop.append(elm)
             elm.text = value
             prop.set("name", key)
             prop.set("fmtid", "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}")
