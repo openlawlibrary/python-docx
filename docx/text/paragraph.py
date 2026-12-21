@@ -342,6 +342,7 @@ class Paragraph(Parented, BookmarkParent):
         positions = list(positions)
         for p in positions:
             assert 0 < p < len(self.text)
+        self._p.flatten_fields()
         paras = []
         splitpos = positions.pop(0)
         curpos = 0
@@ -399,6 +400,7 @@ class Paragraph(Parented, BookmarkParent):
 
     def remove_text(self, start=0, end=-1):
         """Removes part of text retaining runs and styling."""
+        self._p.flatten_fields()
 
         if end == -1:
             end = len(self.text)
@@ -643,9 +645,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         Replaces all occurences of oldch character with newch.
         """
-        for run in self.runs:
-            run.text = run.text.replace(oldch, newch)
-        return self
+        return self._replace_run_texts(lambda text: text.replace(oldch, newch))
 
     def replace_chars(self, *replacement_pairs):
         """
@@ -653,17 +653,37 @@ class Paragraph(Parented, BookmarkParent):
 
         Replaces all occurances of each replacement pair's oldch with the newch.
         """
-        for run in self.runs:
-            new_text = run.text
+        def replace(text):
             for oldch, newch in replacement_pairs:
-                new_text = new_text.replace(oldch, newch)
-            run.text = new_text
+                text = text.replace(oldch, newch)
+            return text
+        return self._replace_run_texts(replace)
+
+    def _replace_run_texts(self, replace):
+        """
+        Give each run the text that *replace* makes of its text. Only a run
+        whose text changes gets new text, and the fields of the paragraph are
+        turned into their results only when one does.
+        """
+        changes = []
+        for run in self.runs:
+            text = run.text
+            new_text = replace(text)
+            if new_text != text:
+                changes.append((run, new_text))
+        if changes:
+            self._p.flatten_fields()
+            for run, new_text in changes:
+                run.text = new_text
         return self
 
     def insert_text(self, position, new_text):
         """
         Inserts text at a given position.
         """
+        if not new_text:
+            return self
+        self._p.flatten_fields()
         runend = 0
         runstart = 0
         for run in self.runs:
@@ -683,6 +703,9 @@ class Paragraph(Parented, BookmarkParent):
         """
         assert new_text
         assert old_text
+        if old_text not in self.text:
+            return self
+        self._p.flatten_fields()
         startpos = 0
         while startpos < len(self.text):
             try:
@@ -699,6 +722,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         Left strip paragraph text.
         """
+        self._p.flatten_fields()
         while self.runs:
             run = self.runs[0]
             run.text = run.text.lstrip(chars)
@@ -712,6 +736,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         Right strip paragraph text.
         """
+        self._p.flatten_fields()
         while self.runs:
             run = self.runs[len(self.runs) - 1]
             run.text = run.text.rstrip(chars)

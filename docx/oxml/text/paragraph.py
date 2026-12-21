@@ -5,12 +5,20 @@ Custom element classes related to paragraphs (CT_P).
 """
 from ..ns import qn
 from ..sdts import CT_SdtBase
-from ..xmlchemy import BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne
+from ..xmlchemy import (
+    BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
+)
 
 
 #: Content in these elements is not there when the tracked changes are
 #: accepted.
 _DELETED = (qn('w:del'), qn('w:moveFrom'))
+_INSERTED = (qn('w:ins'), qn('w:moveTo'))
+_CONTAINERS = (qn('w:sdt'), qn('w:sdtContent'), qn('w:smartTag'))
+_R = qn('w:r')
+_HYPERLINK = qn('w:hyperlink')
+_FLDCHAR = qn('w:fldChar')
+_FLDCHARTYPE = qn('w:fldCharType')
 
 
 class CT_P(BaseOxmlElement):
@@ -26,9 +34,28 @@ class CT_P(BaseOxmlElement):
 
     #: The cached text of the runs, or None (see ``Paragraph.run_text``).
     _run_text = None
+    #: The cached hidden children of each run that has some, or None (see
+    #: ``iter_r_and_hyperlinks``).
+    _hidden_by_run = None
 
     def _invalidate_caches(self):
         self._run_text = None
+        self._hidden_by_run = None
+
+    def hidden_children_of(self, r):
+        """
+        Return the children of the run *r* of this paragraph that are in the
+        hidden part of a complex field.
+        """
+        hidden_by_run = self._hidden_by_run
+        if hidden_by_run is None:
+            if next(self.iter(_FLDCHAR), None) is None:
+                hidden_by_run = self._hidden_by_run = {}
+            else:
+                for _ in self.iter_r_and_hyperlinks():
+                    pass
+                hidden_by_run = self._hidden_by_run or {}
+        return hidden_by_run.get(r, ())
 
     def _insert_pPr(self, pPr):
         self.insert(0, pPr)
@@ -184,6 +211,46 @@ class CT_P(BaseOxmlElement):
         Tracked changes are read as accepted: runs inside ``<w:ins>`` and
         ``<w:moveTo>`` are included, runs inside ``<w:del>`` and
         ``<w:moveFrom>`` are not.
+        A complex field is read as its result. Reading changes nothing: the
+        paragraph caches the children of each run that are in the hidden part
+        of a field, and the text of the run leaves them out. A run with nothing outside a hidden part and its
+        ``<w:fldChar>`` elements is not yielded.
+        """
+        hidden_by_run = {}
+        for elem, hidden, visible in self._iter_r_and_hyperlinks(
+                return_hyperlinks):
+            if hidden is None:
+                yield elem
+                continue
+            if hidden:
+                hidden_by_run[elem] = hidden
+            if visible:
+                yield elem
+        if not return_hyperlinks:
+            self._hidden_by_run = hidden_by_run
+
+    def flatten_fields(self):
+        """
+        Replace each complex field of this paragraph with its result: remove
+        its ``<w:fldChar>`` elements and its hidden part. An edit of the text
+        calls this first, because it can remove some of the ``<w:fldChar>``
+        elements of a field and leave the others.
+        """
+        if next(self.iter(_FLDCHAR), None) is None:
+            return
+        removed = []
+        for r, hidden, _ in self._iter_r_and_hyperlinks(False):
+            removed.extend(hidden)
+            removed.extend(r.findall(_FLDCHAR))
+        remove_within(self, removed)
+
+    def _iter_r_and_hyperlinks(self, return_hyperlinks):
+        """
+        Yield ``(run, hidden, visible)`` for each run: *hidden* lists the
+        children of the run in the hidden part of a complex field, and
+        *visible* says whether it has a child outside it that is not a
+        ``<w:fldChar>``. Yield ``(hyperlink, None, True)`` for a hyperlink
+        when *return_hyperlinks* is true.
         """
 
         def children(elem):
@@ -191,50 +258,46 @@ class CT_P(BaseOxmlElement):
             # children of the element that holds it. A complex field can
             # then start outside the insertion and end in it.
             for child in elem:
-                if child.tag in (qn('w:ins'), qn('w:moveTo')):
+                if child.tag in _INSERTED:
                     yield from children(child)
                 else:
                     yield child
 
         def get_el(elem):
-            # Two flags used to remove hidden parts of complex field characters.
-            ignoreRun = 0 # used to count nesting of ``<w:fldChar>``, if it's 0 then the run property is not inside a hidden part of ``<w:fldChar>``
+            # The part of a field from `begin` to `separate`, or to `end` when
+            # it has no `separate`, is hidden. `depth` counts the fields whose
+            # hidden part we are in.
+            depth = 0
             hasSeparate = False
             for child in children(elem):
-                if child.tag == qn('w:r'):
-                    # Remove run's elements that are not visible.
-                    # Complex field characters have not visible part and they are removed.
-                    # The code below removes hidden run elements and the ``<w:fldChar>`` tags as well.
+                tag = child.tag
+                if tag == _R:
+                    hidden = []
+                    visible = False
                     for child_r in child:
-                        if ignoreRun != 0:
-                            child.remove(child_r)
-                        if child_r.tag == qn('w:fldChar'):
-                            t = child_r.fldCharType
+                        if child_r.tag == _FLDCHAR:
+                            t = child_r.get(_FLDCHARTYPE)
                             if t == 'begin':
-                                ignoreRun += 1
+                                depth += 1
                             elif t == 'separate':
-                                ignoreRun -= 1
-                                # should ignore the next `end`, because text
-                                # is shown from `separate` to `end`
+                                depth -= 1
+                                # the text from `separate` to `end` is shown,
+                                # so the next `end` closes no hidden part
                                 hasSeparate = True
-                                # We know this `fldCharType == 'end'`, so we check
-                                # if this `fldChar` has 'separate' in it.
                             elif hasSeparate is False:
-                                ignoreRun -= 1
+                                depth -= 1
                             else:
                                 hasSeparate = False
-                    # removes ``<w:fldChar>`` form run because the hidden elements are removed and this tag is obsolete
-                    for child_r in child:
-                        if child_r.tag == qn('w:fldChar'):
-                            child.remove(child_r)
-                    # yields runs that have at least one visible element
-                    if len(child) > 0:
-                        yield child
-                elif child.tag == qn('w:hyperlink'):
+                        elif depth != 0:
+                            hidden.append(child_r)
+                        else:
+                            visible = True
+                    yield child, hidden, visible
+                elif tag == _HYPERLINK:
                     if return_hyperlinks:
-                        yield child
+                        yield child, None, True
                     else:
                         yield from get_el(child)
-                elif child.tag in (qn('w:sdt'), qn('w:sdtContent'), qn('w:smartTag'),):
+                elif tag in _CONTAINERS:
                     yield from get_el(child)
         yield from get_el(self)

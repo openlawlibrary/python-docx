@@ -12,6 +12,9 @@ from ..xmlchemy import (
 )
 
 
+_P = qn('w:p')
+
+
 class CT_Br(BaseOxmlElement):
     """
     ``<w:br>`` element, indicating a line, page, or column break in a run.
@@ -120,6 +123,11 @@ class CT_R(BaseOxmlElement):
         """
         Remove all child elements except the ``<w:rPr>``, ``<w:footnoteReference>``, and ``<w:endnoteReference>`` elements if present.
         """
+        if self.find(qn('w:fldChar')) is not None:
+            # removing some of the w:fldChar of a field would break it
+            p = next(self.iterancestors(qn('w:p')), None)
+            if p is not None:
+                p.flatten_fields()
         content_child_elms = self[1:] if self.rPr is not None else self[:]
         # We keep ``w:footnoteReference`` and ``w:endnoteReference`` because of the
         # platform `replace_special_chars_preprocessor` preprocessor.
@@ -195,8 +203,14 @@ class CT_R(BaseOxmlElement):
         child elements like ``<w:tab/>`` translated to their Python
         equivalent.
         """
+        p = self.getparent()
+        if p is not None and p.tag != _P:
+            p = next(self.iterancestors(_P), None)
+        hidden = p.hidden_children_of(self) if p is not None else ()
         text = ''
         for child in self:
+            if hidden and child in hidden:
+                continue
             if child.tag == qn('w:t'):
                 t_text = child.text
                 text += t_text if t_text is not None else ''
