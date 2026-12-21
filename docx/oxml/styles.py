@@ -296,6 +296,32 @@ class CT_Styles(BaseOxmlElement):
     style = ZeroOrMore('w:style', successors=())
     del _tag_seq
 
+    _styles_by_id = None
+    #: False when a change has made `_styles_by_id` stale.
+    _styles_by_id_current = False
+
+    def _invalidate_caches(self):
+        self._styles_by_id_current = False
+
+    def styles_by_id(self):
+        """
+        Return a dict of each `w:style` child by its `w:styleId`.
+
+        It is the same dict each time, for as long as this element lives.
+        Any change in this element invalidates it, and the next call brings
+        it up to date, so code that holds it sees later changes.
+        """
+        styles_by_id = self._styles_by_id
+        if styles_by_id is None:
+            styles_by_id = self._styles_by_id = {}
+        if not self._styles_by_id_current:
+            styles_by_id.clear()
+            styles_by_id.update(
+                (style.styleId, style) for style in self.style_lst
+            )
+            self._styles_by_id_current = True
+        return styles_by_id
+
     def add_style_of_type(self, name, style_type, builtin):
         """
         Return a newly added `w:style` element having *name* and
