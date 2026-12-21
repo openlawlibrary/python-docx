@@ -203,6 +203,18 @@ class DescribeParagraph(object):
         other.runs[0].text = 'x'
         assert paragraph.text == 'x'
 
+    def it_leaves_its_fields_in_place_when_there_is_nothing_to_strip(
+            self, strip_fixture):
+        _, strip = strip_fixture
+        paragraph = Paragraph(element(PAGE_FIELD), None)
+        strip(paragraph)
+        assert paragraph._p.xml == xml(PAGE_FIELD)
+
+    def it_leaves_a_run_with_nothing_to_strip_as_it_is(self, strip_fixture):
+        paragraph, strip = strip_fixture
+        strip(paragraph)
+        assert paragraph._p.xml == xml('w:p/w:r/(w:t"abc",w:drawing)')
+
     def it_reads_a_field_as_its_result(self, field_text_fixture):
         paragraph, expected_text = field_text_fixture
         assert paragraph.text == expected_text
@@ -484,6 +496,15 @@ class DescribeParagraph(object):
         change, expected_text = request.param
         paragraph = Document().add_paragraph('  abc  ')
         return paragraph, change, expected_text
+
+    @pytest.fixture(params=[
+        lambda p: p.lstrip(),
+        lambda p: p.rstrip(),
+        lambda p: p.strip(),
+    ])
+    def strip_fixture(self, request):
+        paragraph = Paragraph(element('w:p/w:r/(w:t"abc",w:drawing)'), None)
+        return paragraph, request.param
 
     @pytest.fixture(params=[
         (lambda p: setattr(_t(p, 0), 'text', 'x'),            'xcd'),

@@ -722,11 +722,15 @@ class Paragraph(Parented, BookmarkParent):
         """
         Left strip paragraph text.
         """
-        self._p.flatten_fields()
         while self.runs:
             run = self.runs[0]
-            run.text = run.text.lstrip(chars)
-            if not run.text and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
+            text = run.text
+            stripped = text.lstrip(chars)
+            if stripped != text:
+                self._p.flatten_fields()
+                run.text = stripped
+            if not stripped and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
+                self._p.flatten_fields()
                 run._r.getparent().remove(run._r)
             else:
                 break
@@ -736,11 +740,15 @@ class Paragraph(Parented, BookmarkParent):
         """
         Right strip paragraph text.
         """
-        self._p.flatten_fields()
         while self.runs:
             run = self.runs[len(self.runs) - 1]
-            run.text = run.text.rstrip(chars)
-            if not run.text and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
+            text = run.text
+            stripped = text.rstrip(chars)
+            if stripped != text:
+                self._p.flatten_fields()
+                run.text = stripped
+            if not stripped and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
+                self._p.flatten_fields()
                 run._r.getparent().remove(run._r)
             else:
                 break
