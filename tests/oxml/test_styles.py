@@ -62,6 +62,14 @@ class DescribeCT_Styles(object):
         _styles_with_caches()
         assert class_state(CT_Styles, CT_Style) == before
 
+    def it_maps_each_styleId_to_the_first_style_that_has_it(self):
+        styles = element(
+            'w:styles/(w:style{w:type=paragraph,w:styleId=A},'
+            'w:style{w:type=character,w:styleId=A})'
+        )
+        assert styles.styles_by_id()['A'] is styles[0]
+        assert styles.get_by_id('A') is styles[0]
+
     def it_finds_the_last_default_style_of_a_type(self):
         styles = element(
             'w:styles/(w:style{w:type=paragraph,w:default=1,w:styleId=A},'

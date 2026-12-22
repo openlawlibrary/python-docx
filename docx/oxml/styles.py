@@ -334,7 +334,8 @@ class CT_Styles(BaseOxmlElement):
 
     def styles_by_id(self):
         """
-        Return a dict of each `w:style` child by its `w:styleId`.
+        Return a dict of each `w:style` child by its `w:styleId`. Of two
+        styles that have the same id, it has the first, as `get_by_id` finds.
 
         It is the same dict each time, for as long as this element lives.
         Any change in this element invalidates it, and the next call brings
@@ -346,9 +347,8 @@ class CT_Styles(BaseOxmlElement):
             styles_by_id = self._styles_by_id = {}
         if not self._styles_by_id_current:
             styles_by_id.clear()
-            styles_by_id.update(
-                (style.styleId, style) for style in self.style_lst
-            )
+            for style in self.style_lst:
+                styles_by_id.setdefault(style.styleId, style)
             self._styles_by_id_current = True
         return styles_by_id
 

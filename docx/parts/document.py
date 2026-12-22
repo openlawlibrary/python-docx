@@ -21,6 +21,7 @@ from docx.parts.story import BaseStoryPart
 from docx.parts.numbering import NumberingPart
 from docx.parts.settings import SettingsPart
 from docx.parts.styles import StylesPart
+from docx.styles.styles import Styles
 
 
 class DocumentPart(BaseStoryPart):
@@ -178,7 +179,7 @@ class DocumentPart(BaseStoryPart):
         A |Styles| object providing access to the styles in the styles part
         of this document.
         """
-        return self._styles_part.styles
+        return Styles(self._styles_element)
 
     @property
     def _footnotes_part(self):
@@ -234,7 +235,7 @@ class DocumentPart(BaseStoryPart):
         """
         The `w:styles` element of this document. A document part keeps its
         styles part, so this saves looking up the relationship on each read
-        of `cached_styles`.
+        of the styles.
         """
         return self._styles_part.element
 
