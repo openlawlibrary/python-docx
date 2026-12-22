@@ -328,9 +328,16 @@ class CT_Styles(BaseOxmlElement):
     #: The cached default style of each type, or None.
     _defaults = None
 
+    #: The count of the changes in this element, so that a cache held
+    #: outside it can tell that a change made it stale (see
+    #: Paragraph.style). The document part holds this element, which keeps
+    #: the count.
+    changes = 0
+
     def _invalidate_caches(self):
         self._styles_by_id_current = False
         self._defaults = None
+        self.changes += 1
 
     def styles_by_id(self):
         """

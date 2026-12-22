@@ -557,14 +557,18 @@ class Paragraph(Parented, BookmarkParent):
         effective value the default paragraph style for the document.
 
         The ``<w:p>`` element caches it for every |Paragraph| object of the
-        element, and any change in the element invalidates the cache. A
-        change in the styles does not: read the paragraphs again after a
-        style is renamed or deleted, or the default style changes.
+        element. Any change in the element or in the styles invalidates the
+        cache.
         """
         p = self._p
-        style = p._style
-        if style is None:
-            style = p._style = self.part.get_style(p.style, WD_STYLE_TYPE.PARAGRAPH)
+        if p._style is not None:
+            style, changes = p._style
+            styles = style.element.getparent()
+            if styles is not None and styles.changes == changes:
+                return style
+        style = self.part.get_style(p.style, WD_STYLE_TYPE.PARAGRAPH)
+        if style is not None:
+            p._style = (style, style.element.getparent().changes)
         return style
 
     @style.setter
