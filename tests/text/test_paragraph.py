@@ -199,6 +199,25 @@ class DescribeParagraph(object):
         paragraph.style = 'Heading 1'
         assert other.style.name == 'Heading 1'
 
+    def it_reads_its_style_again_after_its_style_is_deleted(self):
+        document = Document()
+        paragraph = document.add_paragraph('Title', 'Heading 1')
+        assert paragraph.style.name == 'Heading 1'
+
+        document.styles['Heading 1'].delete()
+
+        assert paragraph.style.name == 'Normal'
+
+    def it_reads_its_style_again_after_the_default_style_changes(self):
+        document = Document()
+        paragraph = document.add_paragraph()
+        assert paragraph.style.name == 'Normal'
+
+        document.styles['Normal'].element.default = False
+        document.styles['Heading 1'].element.default = True
+
+        assert paragraph.style.name == 'Heading 1'
+
     def it_reads_its_list_level_again_after_its_style_changes(self):
         paragraph = Document().add_paragraph('Item', 'List Number')
         assert _num_format(paragraph.lvl_from_style_props) == 'decimal'
