@@ -16,7 +16,7 @@ from ..enum.style import WD_STYLE_TYPE
 from .parfmt import ParagraphFormat
 from .run import Run
 from .hyperlink import Hyperlink
-from ..shared import Parented, Length, find_containing_document, is_valid_url, lazyproperty, Inches, Pt, cache
+from ..shared import Parented, Length, find_containing_document, is_valid_url, lazyproperty, Inches, Pt
 from ..oxml.ns import nsmap, qn
 from ..oxml.text.hyperlink import CT_Hyperlink
 from docx.bookmark import BookmarkParent
@@ -34,7 +34,6 @@ class Paragraph(Parented, BookmarkParent):
         self._p = self._element = p
         self._number = None
         self._number_read = False
-        self._cache = {}
 
     def add_footnote(self, num_format=None, auto_paragraph=True):
         """
@@ -346,7 +345,6 @@ class Paragraph(Parented, BookmarkParent):
         curpos = 0
         runidx = 0
         curpara = self
-        self._cache = {}
         prevtextlen = 0
         while runidx < len(curpara.runs):
             run = curpara.runs[runidx]
@@ -578,7 +576,6 @@ class Paragraph(Parented, BookmarkParent):
             style_or_name, WD_STYLE_TYPE.PARAGRAPH
         )
         self._p.style = style_id
-        self._cache = {}
         self._read_no_number_again()
         self._forget_list_items()
 
@@ -1062,7 +1059,6 @@ class Paragraph(Parented, BookmarkParent):
         """
         c = copy.deepcopy(self)
         c._parent = self._parent
-        c._cache = {}
         return c
 
     def __getstate__(self):
