@@ -10,7 +10,7 @@ from docx.enum.section import WD_HEADER_FOOTER, WD_ORIENT, WD_SECTION
 from docx.parts.document import DocumentPart
 from docx.parts.hdrftr import FooterPart, HeaderPart
 from docx.section import _BaseHeaderFooter, _Footer, _Header, Section, Sections
-from docx.shared import Inches
+from docx.shared import Inches, Twips
 
 from .unitutil.cxml import element, xml
 from .unitutil.mock import call, class_mock, instance_mock, method_mock, property_mock
@@ -23,6 +23,34 @@ class DescribeSections(object):
             element("w:document/w:body/(w:p/w:pPr/w:sectPr, w:sectPr)"), None
         )
         assert len(sections) == 2
+
+    def it_leaves_out_the_section_properties_of_a_tracked_change(self):
+        sections = Sections(
+            element(
+                "w:document/w:body/(w:p/w:pPr/w:sectPr/w:sectPrChange/w:sectPr,"
+                "w:sectPr/w:sectPrChange/w:sectPr)"
+            ),
+            None,
+        )
+        assert len(sections) == 2
+
+    def it_counts_a_section_that_ends_in_a_paragraph_in_a_content_control(self):
+        sections = Sections(
+            element(
+                "w:document/w:body/(w:sdt/w:sdtContent/w:p/w:pPr/w:sectPr,"
+                "w:p/w:pPr/w:sectPr,w:sectPr)"
+            ),
+            None,
+        )
+        assert len(sections) == 3
+
+    def it_gives_the_section_properties_in_effect_for_the_last_section(self):
+        document_elm = element(
+            "w:document/w:body/(w:p/w:pPr/w:sectPr,"
+            "w:sectPr/(w:pgSz{w:w=12240},w:sectPrChange/w:sectPr/w:pgSz{w:w=15840}))"
+        )
+        sections = Sections(document_elm, None)
+        assert sections[-1].page_width == Twips(12240)
 
     def it_can_iterate_over_its_Section_instances(
         self, Section_, section_, document_part_
