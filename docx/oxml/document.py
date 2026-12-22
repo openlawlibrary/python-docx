@@ -20,8 +20,12 @@ class CT_Document(BaseOxmlElement):
         """
         Return a list containing a reference to each ``<w:sectPr>`` element
         in the document, in the order encountered.
+
+        A ``w:sectPr`` that a tracked change keeps in ``w:sectPrChange``
+        holds the old properties of its section, so it is left out.
         """
-        return self.xpath('.//w:sectPr')
+        xpath = './/w:pPr/w:sectPr | ./w:body/w:sectPr'
+        return self.xpath(xpath)
 
 
 class CT_Body(BaseOxmlElement):
