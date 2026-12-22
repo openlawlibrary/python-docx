@@ -27,6 +27,8 @@ class Sections(Sequence):
                 Section(sectPr, self._document_part)
                 for sectPr in self._document_elm.sectPr_lst[key]
             ]
+        if key == -1:
+            return Section(self._document_elm.last_sectPr, self._document_part)
         return Section(self._document_elm.sectPr_lst[key], self._document_part)
 
     def __iter__(self):

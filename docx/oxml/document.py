@@ -27,6 +27,17 @@ class CT_Document(BaseOxmlElement):
         xpath = './/w:pPr/w:sectPr | ./w:body/w:sectPr'
         return self.xpath(xpath)
 
+    @property
+    def last_sectPr(self):
+        """
+        The `w:sectPr` of the last section. It is the last child of the body,
+        except in a document that ends another way, so look there first.
+        """
+        last = next(self.body.iterchildren(reversed=True), None)
+        if last is not None and last.tag == qn('w:sectPr'):
+            return last
+        return self.sectPr_lst[-1]
+
 
 class CT_Body(BaseOxmlElement):
     """

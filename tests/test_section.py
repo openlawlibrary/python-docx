@@ -7,6 +7,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 import pytest
 
 from docx.enum.section import WD_HEADER_FOOTER, WD_ORIENT, WD_SECTION
+from docx.oxml.document import CT_Document
 from docx.parts.document import DocumentPart
 from docx.parts.hdrftr import FooterPart, HeaderPart
 from docx.section import _BaseHeaderFooter, _Footer, _Header, Section, Sections
@@ -23,6 +24,33 @@ class DescribeSections(object):
             element("w:document/w:body/(w:p/w:pPr/w:sectPr, w:sectPr)"), None
         )
         assert len(sections) == 2
+
+    @pytest.mark.parametrize('cxml, path', [
+        ('w:document/w:body/(w:p/w:pPr/w:sectPr,w:sectPr)', 'w:body/w:sectPr'),
+        ('w:document/w:body/(w:sectPr,w:p,w:sectPr)', 'w:body/w:sectPr[2]'),
+        ('w:document/w:body/(w:sectPr,w:bookmarkEnd{w:id=1})',
+         'w:body/w:sectPr'),
+        ('w:document/w:body/(w:p/w:pPr/w:sectPr,w:p/w:pPr/w:sectPr,w:p)',
+         'w:body/w:p[2]/w:pPr/w:sectPr'),
+        ('w:document/w:body/w:p/w:pPr/w:sectPr/w:sectPrChange/w:sectPr',
+         'w:body/w:p/w:pPr/w:sectPr'),
+    ])
+    def it_finds_the_last_section(self, cxml, path):
+        document_elm = element(cxml)
+        section = Sections(document_elm, None)[-1]
+        assert section._sectPr is document_elm.xpath(path)[0]
+
+    def it_raises_on_the_last_section_of_a_document_with_no_sections(self):
+        with pytest.raises(IndexError):
+            Sections(element('w:document/w:body/w:p'), None)[-1]
+
+    def it_finds_the_last_section_without_a_search_of_the_content(
+            self, request):
+        sectPr_lst_ = property_mock(request, CT_Document, 'sectPr_lst')
+        document_elm = element('w:document/w:body/(w:p,w:sectPr)')
+        section = Sections(document_elm, None)[-1]
+        assert section._sectPr is document_elm.body[1]
+        sectPr_lst_.assert_not_called()
 
     def it_leaves_out_the_section_properties_of_a_tracked_change(self):
         sections = Sections(
