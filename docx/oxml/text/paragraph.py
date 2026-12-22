@@ -37,10 +37,13 @@ class CT_P(BaseOxmlElement):
     #: The cached hidden children of each run that has some, or None (see
     #: ``iter_r_and_hyperlinks``).
     _hidden_by_run = None
+    #: The cached paragraph style object, or None (see Paragraph.style).
+    _style = None
 
     def _invalidate_caches(self):
         self._run_text = None
         self._hidden_by_run = None
+        self._style = None
 
     def hidden_children_of(self, r):
         """
