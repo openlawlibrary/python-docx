@@ -9,10 +9,11 @@ try:
 except ImportError:
     from collections import Sequence
 
-from itertools import chain
-
 from docx.oxml.ns import qn
 from docx.shared import lazyproperty
+
+_BOOKMARK_START = qn('w:bookmarkStart')
+_BOOKMARK_END = qn('w:bookmarkEnd')
 
 
 class BookmarkParent(object):
@@ -24,17 +25,13 @@ class BookmarkParent(object):
 
     def start_bookmark(self, name):
         """Starts bookmark at current element."""
-        bookmarks = Bookmarks(self.part)
-        names = [bookmark.name for bookmark in bookmarks]
-
-        if name not in names:
-            bmk_id = bookmarks.next_id
-            bookmarkstart = self._element._add_bookmarkStart()
-            bookmarkstart.name = name
-            bookmarkstart.id = bmk_id
-        else:
+        starts = _DocumentBookmarkFinder(self.part).bookmark_starts
+        if name in [start.name for start in starts]:
             raise KeyError("Bookmark name already present in document.")
 
+        bookmarkstart = self._element._add_bookmarkStart()
+        bookmarkstart.name = name
+        bookmarkstart.id = _lowest_free_id(starts)
         return _Bookmark((bookmarkstart, None))
 
     def end_bookmark(self, bookmark):
@@ -84,9 +81,13 @@ class Bookmarks(Sequence):
     @property
     def next_id(self):
         """Return lowest available id."""
-        ids = set([bmk.id for idx, bmk in self._finder.bookmark_starts])
-        id_range = set(range(len(ids) + 1))
-        return min(list(id_range - ids))
+        return _lowest_free_id(self._finder.bookmark_starts)
+
+
+def _lowest_free_id(bookmarkStarts):
+    """The lowest id that none of the *bookmarkStarts* elements has."""
+    ids = set(start.id for start in bookmarkStarts)
+    return min(set(range(len(ids) + 1)) - ids)
 
 
 class _Bookmark(object):
@@ -127,101 +128,47 @@ class _DocumentBookmarkFinder(object):
         start), or duplicate (name same as prior bookmark) bookmarks are
         ignored.
         """
-        return list(
-            chain(
-                *(
-                    _PartBookmarkFinder.iter_start_end_pairs(part)
-                    for part in self._document_part.iter_story_parts()
-                )
-            )
-        )
+        return [
+            pair
+            for story in self._stories
+            for pair in _bookmark_pairs(story)
+        ]
 
     @property
     def bookmark_starts(self):
-        return list(
-            chain(
-                *(
-                    _PartBookmarkFinder.iter_starts(part)
-                    for part in self._document_part.iter_story_parts()
-                )
-            )
-        )
+        """List of the `w:bookmarkStart` elements of the document."""
+        return [
+            start
+            for story in self._stories
+            for start in story.iter(_BOOKMARK_START)
+        ]
+
+    @property
+    def _stories(self):
+        """The root element of each story part. One that is not XML has none."""
+        parts = self._document_part.iter_story_parts()
+        elements = [getattr(part, 'element', None) for part in parts]
+        return [element for element in elements if element is not None]
 
 
-class _PartBookmarkFinder(object):
-    """Provides access to bookmark oxml elements in a story part."""
+def _bookmark_pairs(story):
+    """
+    Return the (bookmarkStart, bookmarkEnd) pairs in the *story* element, in
+    document order. A start goes with the first end after it that has its id.
+    A start with no end is left out, and so is one with the name of an
+    earlier pair.
+    """
+    # from last to first, so that `ends` has the next end of each id
+    ends, pairs = {}, []
+    for element in reversed(list(story.iter(_BOOKMARK_START, _BOOKMARK_END))):
+        if element.tag == _BOOKMARK_END:
+            ends[element.id] = element
+        elif element.id in ends:
+            pairs.append((element, ends[element.id]))
 
-    def __init__(self, part):
-        self._part = part
-
-    @classmethod
-    def iter_start_end_pairs(cls, part):
-        """Generate each (bookmarkStart, bookmarkEnd) in *part*."""
-        return cls(part)._iter_start_end_pairs()
-
-    @classmethod
-    def iter_starts(cls, part):
-        return cls(part)._iter_starts()
-
-    def _iter_start_end_pairs(self):
-        """Generate each (bookmarkStart, bookmarkEnd) in this part."""
-        for idx, bookmarkStart in self._iter_starts():
-            bookmarkEnd = self._matching_end(bookmarkStart, idx)
-            # ---skip open pairs---
-            if bookmarkEnd is None:
-                continue
-            # ---skip duplicate names---
-            if self._name_already_used(bookmarkStart.name):
-                continue
-            yield (bookmarkStart, bookmarkEnd)
-
-    @lazyproperty
-    def _all_starts_and_ends(self):
-        """list of all `w:bookmarkStart` and `w:bookmarkEnd` elements in part.
-
-        Elements appear in document order.
-        """
-        part_el = getattr(self._part, 'element', None)
-        if part_el is not None:
-            return part_el.xpath("//w:bookmarkStart|//w:bookmarkEnd")
-        else:
-            return []
-
-    def _iter_starts(self):
-        """Generate (idx, bookmarkStart) elements in story.
-
-        The *idx* value indicates the location of the bookmarkStart element
-        among all the bookmarkStart and bookmarkEnd elements in the story.
-        """
-        for idx, element in enumerate(self._all_starts_and_ends):
-            if element.tag == qn("w:bookmarkStart"):
-                yield idx, element
-
-    def _matching_end(self, bookmarkStart, idx):
-        """Return the `w:bookmarkEnd` element corresponding to *bookmarkStart*.
-
-        Returns None if no `w:bookmarkEnd` with matching id value is found. *idx* is the
-        offset of *bookmarkStart* in the sequence of start and end elements in this
-        story.
-        """
-        for element in self._all_starts_and_ends[idx + 1 :]:
-            # ---skip bookmark starts---
-            if element.tag == qn("w:bookmarkStart"):
-                continue
-            bookmarkEnd = element
-            if bookmarkEnd.id == bookmarkStart.id:
-                return bookmarkEnd
-        return None
-
-    def _name_already_used(self, name):
-        """Return True if bookmark *name* was already encountered, False otherwise."""
-        names_so_far = self._names_so_far
-        if name in names_so_far:
-            return True
-        names_so_far.add(name)
-        return False
-
-    @lazyproperty
-    def _names_so_far(self):
-        """set composed to track bookmark names encountered in document traversal."""
-        return set()
+    names, unique_pairs = set(), []
+    for start, end in reversed(pairs):
+        if start.name not in names:
+            names.add(start.name)
+            unique_pairs.append((start, end))
+    return unique_pairs

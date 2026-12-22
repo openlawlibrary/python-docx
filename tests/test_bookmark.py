@@ -119,6 +119,19 @@ class DescribeBookmarkParent(object):
             paragraph.start_bookmark('A')
         assert paragraph._p.xml == before
 
+    def it_raises_on_the_name_of_a_bookmark_that_has_no_end_yet(self):
+        paragraph = Document().add_paragraph()
+        paragraph.start_bookmark('A')
+        with pytest.raises(KeyError):
+            paragraph.start_bookmark('A')
+
+    def it_searches_the_document_once_to_start_a_bookmark(self, request):
+        document_part_ = _document_part(request, 'w:body/w:p')
+        paragraph = Paragraph(
+            document_part_.element[0], _Parent(document_part_))
+        paragraph.start_bookmark('A')
+        document_part_.iter_story_parts.assert_called_once_with()
+
 
 # helpers ------------------------------------------------------------
 
