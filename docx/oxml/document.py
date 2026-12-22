@@ -58,6 +58,23 @@ class CT_Body(BaseOxmlElement):
         # ---the sentinel `w:sectPr` now controls the new last section---
         return sentinel_sectPr
 
+    def insert_element_before(self, elm, *tagnames):
+        """
+        Insert *elm* before the first child that has one of *tagnames*, or
+        last. The `w:sectPr` that most elements go before is the last child,
+        so look for it from the end, not past all the content.
+        """
+        sectPr = None
+        if tagnames == ('w:sectPr',):
+            for child in self.iterchildren(reversed=True):
+                if child.tag != qn('w:sectPr'):
+                    break
+                sectPr = child
+        if sectPr is None:
+            return super(CT_Body, self).insert_element_before(elm, *tagnames)
+        sectPr.addprevious(elm)
+        return elm
+
     def clear_content(self):
         """
         Remove all content child elements from this <w:body> element. Leave
