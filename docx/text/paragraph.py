@@ -820,10 +820,12 @@ class Paragraph(Parented, BookmarkParent):
 
         def apply_formatting(source, first_line_indent=None, left_indent=None):
             if source:
-                if getattr(source, 'first_line_indent', None) is not None:
-                    first_line_indent = getattr(source, 'first_line_indent')
-                if getattr(source, 'left_indent', None) is not None:
-                    left_indent = getattr(source, 'left_indent')
+                source_first_line_indent = getattr(source, 'first_line_indent', None)
+                if source_first_line_indent is not None:
+                    first_line_indent = source_first_line_indent
+                source_left_indent = getattr(source, 'left_indent', None)
+                if source_left_indent is not None:
+                    left_indent = source_left_indent
             return first_line_indent, left_indent
 
         def apply_numbering(numbering_format, pPr, first_line_indent, left_indent):
