@@ -6,12 +6,17 @@ Test suite for the list labels computed in ``docx.oxml.numbering``.
 
 from __future__ import absolute_import, print_function, unicode_literals
 
+import weakref
+
 import pytest
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls
+from docx.oxml.ns import nsdecls, qn
+from docx.oxml.numbering import CT_AbstractNum, CT_Num, CT_Numbering
+
+from ..unitutil.memory import class_state, no_cycle_collector
 
 
 class DescribeCT_Numbering(object):
@@ -91,6 +96,72 @@ class DescribeCT_Numbering(object):
             parse_xml(numPr % (nsdecls('w'), 92)))
 
         assert [p.number for p in document.paragraphs] == ['1.\t', '2.\t']
+
+    def it_counts_again_after_a_change_in_the_numbering_xml(self):
+        document, numbering = _document_with_a_list(items=2)
+        assert [p.number for p in document.paragraphs] == ['1.\t', '2.\t']
+
+        numbering.xpath('./w:num[@w:numId="91"]')[0].append(parse_xml(
+            '<w:lvlOverride %s w:ilvl="0"><w:startOverride w:val="5"/>'
+            '</w:lvlOverride>' % nsdecls('w')
+        ))
+
+        assert [p.number for p in document.paragraphs] == ['5.\t', '6.\t']
+
+    def it_uses_the_definition_that_a_num_names_after_it_changes(self):
+        document, numbering = _document_with_a_list(items=1)
+        numbering.insert(0, parse_xml(
+            '<w:abstractNum %s w:abstractNumId="92"><w:lvl w:ilvl="0">'
+            '<w:start w:val="1"/><w:numFmt w:val="upperLetter"/>'
+            '<w:lvlText w:val="%%1)"/></w:lvl></w:abstractNum>' % nsdecls('w')
+        ))
+        assert [p.number for p in document.paragraphs] == ['1.\t']
+
+        abstractNumId = numbering.xpath('./w:num[@w:numId="91"]/w:abstractNumId')[0]
+        abstractNumId.set(qn('w:val'), '92')
+
+        assert [p.number for p in document.paragraphs] == ['A)\t']
+
+    def it_follows_a_numbering_style_to_the_num_that_it_names_now(self):
+        # No w:styleLink names the style, so its w:numPr gives the levels.
+        document, numbering = _document_with_a_list(items=0)
+        numbering.insert(0, parse_xml(
+            '<w:abstractNum %s w:abstractNumId="92"><w:lvl w:ilvl="0">'
+            '<w:start w:val="1"/><w:numFmt w:val="upperLetter"/>'
+            '<w:lvlText w:val="%%1)"/></w:lvl></w:abstractNum>' % nsdecls('w')
+        ))
+        numbering.insert(1, parse_xml(
+            '<w:abstractNum %s w:abstractNumId="93">'
+            '<w:numStyleLink w:val="Linked"/></w:abstractNum>' % nsdecls('w')
+        ))
+        for numId, abstractNumId in ((92, 92), (93, 93)):
+            numbering.append(parse_xml(
+                '<w:num %s w:numId="%d"><w:abstractNumId w:val="%d"/></w:num>'
+                % (nsdecls('w'), numId, abstractNumId)
+            ))
+        style = document.styles.add_style('Linked', WD_STYLE_TYPE.PARAGRAPH)
+        style.element.get_or_add_pPr().append(parse_xml(
+            '<w:numPr %s><w:numId w:val="91"/></w:numPr>' % nsdecls('w')
+        ))
+        _add_item(document, 93)
+        assert [p.number for p in document.paragraphs] == ['1.\t']
+
+        style.element.pPr.numPr.numId.set(qn('w:val'), '92')
+
+        assert [p.number for p in document.paragraphs] == ['A)\t']
+
+    def it_is_freed_with_its_caches_once_nothing_holds_it(self):
+        numbering, body = _numbering_with_caches()
+        refs = [weakref.ref(e) for e in numbering.iter()]
+        refs += [weakref.ref(e) for e in body.iter()]
+        with no_cycle_collector():
+            del numbering, body
+            assert [ref() for ref in refs] == [None] * len(refs)
+
+    def it_keeps_its_caches_out_of_its_class(self):
+        before = class_state(CT_Numbering, CT_Num, CT_AbstractNum)
+        _numbering_with_caches()
+        assert class_state(CT_Numbering, CT_Num, CT_AbstractNum) == before
 
     def it_numbers_a_paragraph_in_a_style_that_was_added_after_a_count(self):
         document = Document()
@@ -458,3 +529,50 @@ class DescribeCT_Numbering(object):
                 % (nsdecls('w'), ilvl, 90 + numId)
             ))
         return document, [label + '\t' for label in expected_labels]
+
+
+def _document_with_a_list(items):
+    """
+    Return a document with a decimal list, numId 91, of *items* paragraphs,
+    and its ``w:numbering``.
+    """
+    document = Document()
+    numbering = document.part.numbering_part.element
+    numbering.append(parse_xml(
+        '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
+        '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
+        '</w:lvl></w:abstractNum>' % nsdecls('w')
+    ))
+    numbering.append(parse_xml(
+        '<w:num %s w:numId="91"><w:abstractNumId w:val="91"/></w:num>'
+        % nsdecls('w')
+    ))
+    for _ in range(items):
+        _add_item(document, 91)
+    return document, numbering
+
+
+def _numbering_with_caches():
+    """
+    Return a ``w:numbering`` that has counted the list items of a ``w:body``,
+    and the body.
+    """
+    numbering = parse_xml(
+        '<w:numbering %s>'
+        '<w:abstractNum w:abstractNumId="91"><w:lvl w:ilvl="0">'
+        '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
+        '</w:lvl></w:abstractNum>'
+        '<w:num w:numId="91"><w:abstractNumId w:val="91"/></w:num>'
+        '</w:numbering>' % nsdecls('w')
+    )
+    item = '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="91"/></w:numPr></w:pPr></w:p>'
+    body = parse_xml('<w:body %s>%s</w:body>' % (nsdecls('w'), item * 2))
+    assert [numbering.get_num_for_p(p, None) for p in body] == ['1.\t', '2.\t']
+    return numbering, body
+
+
+def _add_item(document, numId):
+    document.add_paragraph('Item.')._p.get_or_add_pPr().append(parse_xml(
+        '<w:numPr %s><w:ilvl w:val="0"/><w:numId w:val="%d"/></w:numPr>'
+        % (nsdecls('w'), numId)
+    ))

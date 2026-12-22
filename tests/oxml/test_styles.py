@@ -21,6 +21,27 @@ from ..unitutil.memory import class_state, no_cycle_collector
 from ..unitutil.mock import method_mock
 
 
+class DescribeCT_Style(object):
+
+    @pytest.mark.parametrize('cxml, expected', [
+        ('w:style', None),
+        ('w:style/w:pPr/w:numPr/w:ilvl{w:val=1}', None),
+        ('w:style/w:pPr/w:numPr/w:numId{w:val=7}', 7),
+    ])
+    def it_knows_the_numId_of_its_list(self, cxml, expected):
+        assert element(cxml).numId == expected
+
+    def it_reads_its_numId_again_after_a_change(self):
+        style = element('w:style/w:pPr/w:numPr/w:numId{w:val=7}')
+        assert style.numId == 7
+
+        style.pPr.numPr.numId.set(qn('w:val'), '8')
+        assert style.numId == 8
+
+        style.remove(style.pPr)
+        assert style.numId is None
+
+
 class DescribeCT_Styles(object):
 
     def it_can_add_a_style_of_type(self, add_fixture):
@@ -129,4 +150,5 @@ def _styles_with_caches():
     # fill every cache after the last change, which empties them
     styles.styles_by_id()
     styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+    [style.numId for style in styles]
     return styles
