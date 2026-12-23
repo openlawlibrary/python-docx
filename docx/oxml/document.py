@@ -60,9 +60,10 @@ class CT_Body(BaseOxmlElement):
 
     def insert_element_before(self, elm, *tagnames):
         """
-        Insert *elm* before the first child that has one of *tagnames*, or
-        last. The `w:sectPr` that most elements go before is the last child,
-        so look for it from the end, not past all the content.
+        Override of the `BaseOxmlElement` method, which the generated
+        `_insert_p()`, `_insert_tbl()` etc. call. Most elements go before the
+        `w:sectPr` at the end of the body, so look for it from the end, not
+        past all the content.
         """
         sectPr = None
         if tagnames == ('w:sectPr',):
