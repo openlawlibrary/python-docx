@@ -9,6 +9,7 @@ from __future__ import absolute_import, print_function, unicode_literals
 import pytest
 
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
@@ -88,6 +89,29 @@ class DescribeCT_Numbering(object):
         numbering.append(parse_xml(num % (nsdecls('w'), 92)))
         document.add_paragraph('Item.')._p.get_or_add_pPr().append(
             parse_xml(numPr % (nsdecls('w'), 92)))
+
+        assert [p.number for p in document.paragraphs] == ['1.\t', '2.\t']
+
+    def it_numbers_a_paragraph_in_a_style_that_was_added_after_a_count(self):
+        document = Document()
+        numbering = document.part.numbering_part.element
+        numbering.append(parse_xml(
+            '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
+            '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
+            '</w:lvl></w:abstractNum>' % nsdecls('w')
+        ))
+        numbering.append(parse_xml(
+            '<w:num %s w:numId="91"><w:abstractNumId w:val="91"/></w:num>'
+            % nsdecls('w')
+        ))
+        numPr = '<w:numPr %s><w:ilvl w:val="0"/><w:numId w:val="91"/></w:numPr>' % nsdecls('w')
+        document.add_paragraph('Item.')._p.get_or_add_pPr().append(parse_xml(numPr))
+        assert [p.number for p in document.paragraphs] == ['1.\t']
+
+        # The numbering read the styles for the count. This one comes later.
+        style = document.styles.add_style('Item', WD_STYLE_TYPE.PARAGRAPH)
+        style.element.get_or_add_pPr().append(parse_xml(numPr))
+        document.add_paragraph('Item.', style='Item')
 
         assert [p.number for p in document.paragraphs] == ['1.\t', '2.\t']
 

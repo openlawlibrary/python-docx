@@ -47,13 +47,11 @@ class DocumentPart(BaseStoryPart):
     @property
     def cached_styles(self):
         """
-        Caching collection of styles on document loading, since method `styles`
-        is generating new styles per call, and can be time consuming
+        A dict of each style element of this document by its style id. It
+        is the same dict each time, and any change to the styles invalidates
+        it (see |CT_Styles.styles_by_id|).
         """
-        if not hasattr(self, '_cached_styles'):
-            cached_styles = {s.style_id: s._element for s in self.styles}
-            setattr(self, '_cached_styles', cached_styles)
-        return self._cached_styles
+        return self._styles_element.styles_by_id()
 
     @property
     def core_properties(self):
@@ -230,6 +228,15 @@ class DocumentPart(BaseStoryPart):
             settings_part = SettingsPart.default(self.package)
             self.relate_to(settings_part, RT.SETTINGS)
             return settings_part
+
+    @lazyproperty
+    def _styles_element(self):
+        """
+        The `w:styles` element of this document. A document part keeps its
+        styles part, so this saves looking up the relationship on each read
+        of `cached_styles`.
+        """
+        return self._styles_part.element
 
     @property
     def _styles_part(self):

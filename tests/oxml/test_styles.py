@@ -8,11 +8,15 @@ from __future__ import (
     absolute_import, division, print_function, unicode_literals
 )
 
+import weakref
+
 import pytest
 
 from docx.enum.style import WD_STYLE_TYPE
+from docx.oxml.styles import CT_Style, CT_Styles
 
 from ..unitutil.cxml import element, xml
+from ..unitutil.memory import class_state, no_cycle_collector
 
 
 class DescribeCT_Styles(object):
@@ -22,6 +26,18 @@ class DescribeCT_Styles(object):
         style = styles.add_style_of_type(name, style_type, builtin)
         assert styles.xml == expected_xml
         assert style is styles[-1]
+
+    def it_is_freed_with_its_caches_once_nothing_holds_it(self):
+        styles = _styles_with_caches()
+        refs = [weakref.ref(e) for e in styles.iter()]
+        with no_cycle_collector():
+            del styles
+            assert [ref() for ref in refs] == [None] * len(refs)
+
+    def it_keeps_its_caches_out_of_its_class(self):
+        before = class_state(CT_Styles, CT_Style)
+        _styles_with_caches()
+        assert class_state(CT_Styles, CT_Style) == before
 
     # fixtures -------------------------------------------------------
 
@@ -38,3 +54,18 @@ class DescribeCT_Styles(object):
         styles = element(styles_cxml)
         expected_xml = xml(expected_cxml)
         return styles, name, style_type, builtin, expected_xml
+
+
+# helpers ------------------------------------------------------------
+
+def _styles_with_caches():
+    styles = element(
+        'w:styles/(w:style{w:type=paragraph,w:default=1,w:styleId=A},'
+        'w:style{w:type=character,w:styleId=B})'
+    )
+    styles.styles_by_id()
+    styles[1].styleId = 'C'
+    # fill every cache after the last change, which empties them
+    styles.styles_by_id()
+    styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+    return styles

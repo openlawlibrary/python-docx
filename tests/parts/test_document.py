@@ -6,9 +6,12 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 
 import pytest
 
+from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.coreprops import CoreProperties
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls, qn
 from docx.package import Package
 from docx.parts.document import DocumentPart
 from docx.parts.hdrftr import FooterPart, HeaderPart
@@ -150,6 +153,66 @@ class DescribeDocumentPart(object):
 
         styles_.get_style_id.assert_called_once_with(style_, WD_STYLE_TYPE.CHARACTER)
         assert style_id == "BodyCharacter"
+
+    def it_maps_the_id_of_each_style_to_its_element(self):
+        document = Document()
+        cached_styles = document.part.cached_styles
+        assert cached_styles["Heading1"] is document.styles["Heading 1"].element
+
+    def it_maps_a_style_that_is_added_after_it_was_read(self):
+        document = Document()
+        assert "Added" not in document.part.cached_styles
+        style = document.styles.add_style("Added", WD_STYLE_TYPE.PARAGRAPH)
+        assert document.part.cached_styles["Added"] is style.element
+
+    def it_forgets_a_style_that_is_deleted_after_it_was_read(self):
+        document = Document()
+        assert "Heading1" in document.part.cached_styles
+        document.styles["Heading 1"].delete()
+        assert "Heading1" not in document.part.cached_styles
+
+    def it_maps_a_style_by_the_id_that_it_gets_after_it_was_read(self):
+        document = Document()
+        style = document.styles["Heading 1"]
+        assert "Heading1" in document.part.cached_styles
+        style.style_id = "Renamed"
+        cached_styles = document.part.cached_styles
+        assert (cached_styles.get("Heading1"), cached_styles.get("Renamed")) == (
+            None, style.element
+        )
+
+    def it_maps_a_style_that_the_XML_gets_directly_after_it_was_read(self):
+        document = Document()
+        assert "Direct" not in document.part.cached_styles
+        style = parse_xml(
+            '<w:style %s w:type="paragraph" w:styleId="Direct"/>' % nsdecls("w")
+        )
+        document.styles.element.append(style)
+        assert document.part.cached_styles["Direct"] is style
+
+    def it_forgets_a_style_that_is_removed_from_the_XML_directly(self):
+        document = Document()
+        assert "Heading1" in document.part.cached_styles
+        style = document.styles["Heading 1"].element
+        style.getparent().remove(style)
+        assert "Heading1" not in document.part.cached_styles
+
+    def it_maps_a_style_by_an_id_that_the_XML_gets_directly(self):
+        document = Document()
+        style = document.styles["Heading 1"].element
+        assert "Heading1" in document.part.cached_styles
+        style.set(qn("w:styleId"), "Direct")
+        cached_styles = document.part.cached_styles
+        assert (cached_styles.get("Heading1"), cached_styles.get("Direct")) == (
+            None, style
+        )
+
+    def it_keeps_the_same_dict_when_a_style_is_added(self):
+        document = Document()
+        cached_styles = document.part.cached_styles
+        style = document.styles.add_style("Added", WD_STYLE_TYPE.PARAGRAPH)
+        assert document.part.cached_styles is cached_styles
+        assert cached_styles["Added"] is style.element
 
     def it_provides_access_to_its_settings_part_to_help(
         self, part_related_by_, settings_part_
