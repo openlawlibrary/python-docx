@@ -583,7 +583,10 @@ class _Rows(Parented):
         """
         Provide indexed access, (e.g. 'rows[0]')
         """
-        return list(self)[idx]
+        tr_lst = self._tbl.tr_lst
+        if isinstance(idx, slice):
+            return [_Row(tr, self) for tr in tr_lst[idx]]
+        return _Row(tr_lst[idx], self)
 
     def __iter__(self):
         return (_Row(tr, self) for tr in self._tbl.tr_lst)
