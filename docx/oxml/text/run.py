@@ -13,6 +13,9 @@ from ..xmlchemy import (
 
 
 _P = qn('w:p')
+_PICTURES_AND_FIELD_MARKS = (
+    qn('w:drawing'), qn('w:pict'), qn('w:object'), qn('w:fldChar')
+)
 
 
 class CT_Br(BaseOxmlElement):
@@ -195,6 +198,14 @@ class CT_R(BaseOxmlElement):
         """
         rPr = self.get_or_add_rPr()
         rPr.style = style
+
+    @property
+    def has_picture_or_field_mark(self):
+        """
+        Whether this run has content that ``text`` does not show: a picture,
+        an embedded object or a mark of a complex field.
+        """
+        return next(self.iter(*_PICTURES_AND_FIELD_MARKS), None) is not None
 
     @property
     def text(self):

@@ -722,36 +722,34 @@ class Paragraph(Parented, BookmarkParent):
         """
         Left strip paragraph text.
         """
-        while self.runs:
-            run = self.runs[0]
-            text = run.text
-            stripped = text.lstrip(chars)
-            if stripped != text:
-                self._p.flatten_fields()
-                run.text = stripped
-            if not stripped and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
-                self._p.flatten_fields()
-                run._r.getparent().remove(run._r)
-            else:
-                break
-        return self
+        return self._strip_runs(lambda text: text.lstrip(chars))
 
     def rstrip(self, chars=None):
         """
         Right strip paragraph text.
         """
-        while self.runs:
-            run = self.runs[len(self.runs) - 1]
+        return self._strip_runs(lambda text: text.rstrip(chars), last_first=True)
+
+    def _strip_runs(self, strip, last_first=False):
+        """
+        Give each run the text that *strip* makes of its text, up to the first
+        run with some text left or with a note reference. Remove the runs left
+        empty, but not a picture or a field mark, which have no text. The
+        fields are turned into their results only when some text changes.
+        """
+        runs = self.runs
+        for run in reversed(runs) if last_first else runs:
             text = run.text
-            stripped = text.rstrip(chars)
+            stripped = strip(text)
             if stripped != text:
-                self._p.flatten_fields()
+                if self._p.has_fields:
+                    self._p.flatten_fields()
+                    return self._strip_runs(strip, last_first)
                 run.text = stripped
-            if not stripped and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
-                self._p.flatten_fields()
-                run._r.getparent().remove(run._r)
-            else:
+            if stripped or run.footnote_reference_ids or run.endnote_reference_ids:
                 break
+            if not run._r.has_picture_or_field_mark:
+                run._r.getparent().remove(run._r)
         return self
 
     def strip(self, chars=None):

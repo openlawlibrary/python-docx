@@ -49,7 +49,7 @@ class CT_P(BaseOxmlElement):
         """
         hidden_by_run = self._hidden_by_run
         if hidden_by_run is None:
-            if next(self.iter(_FLDCHAR), None) is None:
+            if not self.has_fields:
                 hidden_by_run = self._hidden_by_run = {}
             else:
                 for _ in self.iter_r_and_hyperlinks():
@@ -229,6 +229,13 @@ class CT_P(BaseOxmlElement):
         if not return_hyperlinks:
             self._hidden_by_run = hidden_by_run
 
+    @property
+    def has_fields(self):
+        """
+        Whether this paragraph has a mark of a complex field.
+        """
+        return next(self.iter(_FLDCHAR), None) is not None
+
     def flatten_fields(self):
         """
         Replace each complex field of this paragraph with its result: remove
@@ -236,7 +243,7 @@ class CT_P(BaseOxmlElement):
         calls this first, because it can remove some of the ``<w:fldChar>``
         elements of a field and leave the others.
         """
-        if next(self.iter(_FLDCHAR), None) is None:
+        if not self.has_fields:
             return
         removed = []
         for r, hidden, _ in self._iter_r_and_hyperlinks(False):

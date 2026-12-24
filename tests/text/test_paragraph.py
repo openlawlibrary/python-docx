@@ -39,6 +39,9 @@ PAGE_FIELD = (
 )
 
 
+_FORMATTED_MARK = 'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=%s})'
+
+
 class DescribeParagraph(object):
 
     def it_lets_its_document_be_collected_once_nothing_holds_it(self):
@@ -214,6 +217,55 @@ class DescribeParagraph(object):
         paragraph, strip = strip_fixture
         strip(paragraph)
         assert paragraph._p.xml == xml('w:p/w:r/(w:t"abc",w:drawing)')
+
+    @pytest.mark.parametrize('p_cxml', [
+        'w:p/(%s,%s,w:r/w:t"3",%s)' % (
+            _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
+            _FORMATTED_MARK % 'end'),
+        'w:p/(w:r/w:drawing,w:r/w:t"abc")',
+        'w:p/(w:r/w:t"abc",w:r/w:drawing)',
+        'w:p/w:r/w:drawing',
+        'w:p/w:r/(w:rPr/w:b,w:pict)',
+        'w:p/w:r/w:object',
+    ])
+    def it_keeps_fields_and_pictures_with_no_text_when_stripped(
+            self, p_cxml, strip_fixture):
+        _, strip = strip_fixture
+        paragraph = Paragraph(element(p_cxml), None)
+        strip(paragraph)
+        assert paragraph._p.xml == xml(p_cxml)
+
+    def it_strips_the_text_beyond_a_picture(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:drawing,w:r/w:t" a ",w:r/w:drawing)'), None)
+        paragraph.strip()
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/w:drawing,w:r/w:t"a",w:r/w:drawing)')
+
+    def it_strips_the_text_beyond_a_field_mark(self):
+        paragraph = Paragraph(element(
+            'w:p/(%s,%s,w:r/w:t" 3 ",%s)' % (
+                _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
+                _FORMATTED_MARK % 'end')), None)
+        paragraph.strip()
+        assert paragraph.text == '3'
+        assert [run.text for run in paragraph.runs] == ['3']
+
+    def it_still_removes_empty_runs_when_stripped(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:rPr/w:b,w:r/w:t"  ",w:r/w:t"a",w:r/w:t)'), None)
+        paragraph.strip()
+        assert paragraph._p.xml == xml('w:p/w:r/w:t"a"')
+
+    def it_shows_the_hidden_text_of_a_run_after_its_field_is_removed(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"CODE",'
+            'w:r/w:fldChar{w:fldCharType=end})'), None)
+        begin, code, end = paragraph._p.r_lst
+        assert code.text == ''
+        for mark in (begin, end):
+            paragraph._p.remove(mark)
+        assert code.text == 'CODE'
 
     def it_reads_a_field_as_its_result(self, field_text_fixture):
         paragraph, expected_text = field_text_fixture
