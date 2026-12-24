@@ -31,10 +31,21 @@ from ..unitutil.mock import (
 )
 
 
+PAGE_FIELD = (
+    'w:p/(w:r/w:t"Page ",w:r/w:fldChar{w:fldCharType=begin},'
+    'w:r/w:instrText" PAGE ",'
+    'w:r/(w:fldChar{w:fldCharType=separate},w:t"1"),'
+    'w:r/(w:t"0",w:fldChar{w:fldCharType=end}))'
+)
+
+
+_FORMATTED_MARK = 'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=%s})'
+
+
 class DescribeParagraph(object):
 
     def it_lets_its_document_be_collected_once_nothing_holds_it(self):
-        document = _document_with_a_list()
+        document = _document_with_fields()
         paragraphs = [_read(paragraph) for paragraph in document.paragraphs]
         refs = [weakref.ref(document)] + [
             weakref.ref(e)
@@ -47,7 +58,7 @@ class DescribeParagraph(object):
         assert [ref() for ref in refs] == [None] * len(refs)
 
     def it_is_freed_with_its_caches_once_nothing_holds_it(self):
-        document = _document_with_a_list()
+        document = _document_with_fields()
         paragraph = _read(document.paragraphs[0])
         refs = [weakref.ref(e) for e in paragraph._p.iter()]
         with no_cycle_collector():
@@ -59,12 +70,12 @@ class DescribeParagraph(object):
             Paragraph, Run, CT_P, CT_R, BaseOxmlElement, ChangeTrackingElement
         )
         before = class_state(*classes)
-        for paragraph in _document_with_a_list().paragraphs:
+        for paragraph in _document_with_fields().paragraphs:
             _read(paragraph).strip()
         assert class_state(*classes) == before
 
     def it_does_not_carry_its_caches_into_a_copy_of_its_element(self):
-        paragraph = Paragraph(element('w:p/(w:r/w:t"Page ",w:r/w:t"10")'), None)
+        paragraph = Paragraph(element(PAGE_FIELD), None)
         paragraph.text, [run.text for run in paragraph.runs]
         copy = Paragraph(deepcopy(paragraph._p), None)
         copy.runs[0].text = 'Side '
@@ -194,6 +205,109 @@ class DescribeParagraph(object):
         assert paragraph.text == 'ab'
         other.runs[0].text = 'x'
         assert paragraph.text == 'x'
+
+    def it_leaves_its_fields_in_place_when_there_is_nothing_to_strip(
+            self, strip_fixture):
+        _, strip = strip_fixture
+        paragraph = Paragraph(element(PAGE_FIELD), None)
+        strip(paragraph)
+        assert paragraph._p.xml == xml(PAGE_FIELD)
+
+    def it_leaves_a_run_with_nothing_to_strip_as_it_is(self, strip_fixture):
+        paragraph, strip = strip_fixture
+        strip(paragraph)
+        assert paragraph._p.xml == xml('w:p/w:r/(w:t"abc",w:drawing)')
+
+    @pytest.mark.parametrize('p_cxml', [
+        'w:p/(%s,%s,w:r/w:t"3",%s)' % (
+            _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
+            _FORMATTED_MARK % 'end'),
+        'w:p/(w:r/w:drawing,w:r/w:t"abc")',
+        'w:p/(w:r/w:t"abc",w:r/w:drawing)',
+        'w:p/w:r/w:drawing',
+        'w:p/w:r/(w:rPr/w:b,w:pict)',
+        'w:p/w:r/w:object',
+    ])
+    def it_keeps_fields_and_pictures_with_no_text_when_stripped(
+            self, p_cxml, strip_fixture):
+        _, strip = strip_fixture
+        paragraph = Paragraph(element(p_cxml), None)
+        strip(paragraph)
+        assert paragraph._p.xml == xml(p_cxml)
+
+    def it_strips_the_text_beyond_a_picture(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:drawing,w:r/w:t" a ",w:r/w:drawing)'), None)
+        paragraph.strip()
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/w:drawing,w:r/w:t"a",w:r/w:drawing)')
+
+    def it_strips_the_text_beyond_a_field_mark(self):
+        paragraph = Paragraph(element(
+            'w:p/(%s,%s,w:r/w:t" 3 ",%s)' % (
+                _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
+                _FORMATTED_MARK % 'end')), None)
+        paragraph.strip()
+        assert paragraph.text == '3'
+        assert [run.text for run in paragraph.runs] == ['3']
+
+    def it_still_removes_empty_runs_when_stripped(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:rPr/w:b,w:r/w:t"  ",w:r/w:t"a",w:r/w:t)'), None)
+        paragraph.strip()
+        assert paragraph._p.xml == xml('w:p/w:r/w:t"a"')
+
+    def it_shows_the_hidden_text_of_a_run_after_its_field_is_removed(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"CODE",'
+            'w:r/w:fldChar{w:fldCharType=end})'), None)
+        begin, code, end = paragraph._p.r_lst
+        assert code.text == ''
+        for mark in (begin, end):
+            paragraph._p.remove(mark)
+        assert code.text == 'CODE'
+
+    def it_reads_a_field_as_its_result(self, field_text_fixture):
+        paragraph, expected_text = field_text_fixture
+        assert paragraph.text == expected_text
+
+    def it_leaves_its_fields_in_place_when_its_text_is_read(self):
+        paragraph = Paragraph(element(PAGE_FIELD), None)
+        paragraph.text
+        assert paragraph._p.xml == xml(PAGE_FIELD)
+
+    def it_leaves_its_fields_in_place_when_its_runs_are_read(self):
+        paragraph = Paragraph(element(PAGE_FIELD), None)
+        paragraph.runs
+        assert paragraph._p.xml == xml(PAGE_FIELD)
+
+    def it_turns_its_fields_into_their_results_when_its_text_is_edited(
+            self, field_edit_fixture):
+        paragraph, edit, expected_text = field_edit_fixture
+        edit(paragraph)
+        assert paragraph._p.xpath('.//w:fldChar') == []
+        assert paragraph.text == expected_text
+
+    def it_turns_its_fields_into_their_results_when_it_is_split(self):
+        body = element('w:body/' + PAGE_FIELD)
+        Paragraph(body[0], None).split(5)
+        texts = [Paragraph(p, None).text for p in body.xpath('./w:p')]
+        assert (texts, body.xpath('.//w:fldChar')) == (['Page ', '10'], [])
+
+    def it_leaves_its_fields_in_place_after_an_edit_that_changes_nothing(
+            self, field_no_change_fixture):
+        paragraph, edit = field_no_change_fixture
+        edit(paragraph)
+        assert paragraph._p.xml == xml(PAGE_FIELD)
+
+    def it_keeps_a_field_that_is_built_with_new_runs(self):
+        paragraph = Document().add_paragraph()
+        run = paragraph.add_run()
+        run.add_fldChar('begin')
+        run.add_instrText(' PAGE ')
+        run.add_fldChar('separate')
+        paragraph.add_run('1').add_fldChar('end')
+        assert len(paragraph._p.xpath('.//w:fldChar')) == 3
 
     def it_knows_its_alignment_value(self, alignment_get_fixture):
         paragraph, expected_value = alignment_get_fixture
@@ -436,6 +550,15 @@ class DescribeParagraph(object):
         return paragraph, change, expected_text
 
     @pytest.fixture(params=[
+        lambda p: p.lstrip(),
+        lambda p: p.rstrip(),
+        lambda p: p.strip(),
+    ])
+    def strip_fixture(self, request):
+        paragraph = Paragraph(element('w:p/w:r/(w:t"abc",w:drawing)'), None)
+        return paragraph, request.param
+
+    @pytest.fixture(params=[
         (lambda p: setattr(_t(p, 0), 'text', 'x'),            'xcd'),
         (lambda p: setattr(_t(p, 0), 'tag', qn('w:tab')),      '\tcd'),
         (lambda p: _r(p, 0).append(_new_t('e')),               'abecd'),
@@ -473,6 +596,47 @@ class DescribeParagraph(object):
         p = element('w:p/w:r/w:sym{w:char=0024}')
         p.xpath('.//w:sym')[0].set(qn('w:font'), 'WP TypographicSymbols')
         return Paragraph(p, None), change, expected_text
+
+    @pytest.fixture(params=[
+        (PAGE_FIELD, 'Page 10'),
+        ('w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"code",'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"result",'
+         'w:r/w:fldChar{w:fldCharType=end})', 'result'),
+        ('w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"code",'
+         'w:r/w:fldChar{w:fldCharType=end},w:r/w:t"after")', 'after'),
+        ('w:p/(w:r/(w:t"a",w:fldChar{w:fldCharType=begin},w:t"code",'
+         'w:fldChar{w:fldCharType=separate},w:t"b",'
+         'w:fldChar{w:fldCharType=end},w:t"c"))', 'abc'),
+        ('w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" REF ",'
+         'w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" PAGE ",'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"inner",'
+         'w:r/w:fldChar{w:fldCharType=end},'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"outer",'
+         'w:r/w:fldChar{w:fldCharType=end})', 'outer'),
+    ])
+    def field_text_fixture(self, request):
+        p_cxml, expected_text = request.param
+        return Paragraph(element(p_cxml), None), expected_text
+
+    @pytest.fixture(params=[
+        (lambda p: p.remove_text(0, 5),             '10'),
+        (lambda p: p.replace_text('Page', 'Pg'),    'Pg 10'),
+        (lambda p: p.insert_text(0, 'A '),          'A Page 10'),
+        (lambda p: p.replace_char('1', '2'),        'Page 20'),
+        (lambda p: setattr(p.runs[2], 'text', '1'), 'Page 11'),
+    ])
+    def field_edit_fixture(self, request):
+        edit, expected_text = request.param
+        return Paragraph(element(PAGE_FIELD), None), edit, expected_text
+
+    @pytest.fixture(params=[
+        lambda p: p.replace_char('Z', 'Y'),
+        lambda p: p.replace_chars(('Z', 'Y'), ('X', 'W')),
+        lambda p: p.replace_text('nope', 'x'),
+        lambda p: p.insert_text(2, ''),
+    ])
+    def field_no_change_fixture(self, request):
+        return Paragraph(element(PAGE_FIELD), None), request.param
 
     @pytest.fixture
     def text_set_fixture(self):
@@ -765,10 +929,10 @@ class DescribeParagraph_norm_left_indent(object):
         return paragraph, expected_inches
 
 
-def _document_with_a_list():
+def _document_with_fields():
     document = Document()
-    document.add_paragraph('Text')
     document.add_paragraph('Item', 'List Number')
+    document.element.body.insert(0, element(PAGE_FIELD))
     return document
 
 

@@ -105,6 +105,15 @@ class DescribeRun(object):
         run, expected_text = text_get_fixture
         assert run.text == expected_text
 
+    def it_leaves_out_the_hidden_part_of_a_field_when_read_alone(self):
+        p = element(
+            'w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"code",'
+            'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"result",'
+            'w:r/w:fldChar{w:fldCharType=end})'
+        )
+        texts = [Run(r, None).text for r in p.xpath('./w:r')]
+        assert texts == ['', '', '', 'result', '']
+
     def it_can_replace_the_text_it_contains(self, text_set_fixture):
         run, text, expected_xml = text_set_fixture
         run.text = text

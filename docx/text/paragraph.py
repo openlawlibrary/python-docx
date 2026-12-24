@@ -342,6 +342,7 @@ class Paragraph(Parented, BookmarkParent):
         positions = list(positions)
         for p in positions:
             assert 0 < p < len(self.text)
+        self._p.flatten_fields()
         paras = []
         splitpos = positions.pop(0)
         curpos = 0
@@ -399,6 +400,7 @@ class Paragraph(Parented, BookmarkParent):
 
     def remove_text(self, start=0, end=-1):
         """Removes part of text retaining runs and styling."""
+        self._p.flatten_fields()
 
         if end == -1:
             end = len(self.text)
@@ -643,9 +645,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         Replaces all occurences of oldch character with newch.
         """
-        for run in self.runs:
-            run.text = run.text.replace(oldch, newch)
-        return self
+        return self._replace_run_texts(lambda text: text.replace(oldch, newch))
 
     def replace_chars(self, *replacement_pairs):
         """
@@ -653,17 +653,37 @@ class Paragraph(Parented, BookmarkParent):
 
         Replaces all occurances of each replacement pair's oldch with the newch.
         """
-        for run in self.runs:
-            new_text = run.text
+        def replace(text):
             for oldch, newch in replacement_pairs:
-                new_text = new_text.replace(oldch, newch)
-            run.text = new_text
+                text = text.replace(oldch, newch)
+            return text
+        return self._replace_run_texts(replace)
+
+    def _replace_run_texts(self, replace):
+        """
+        Give each run the text that *replace* makes of its text. Only a run
+        whose text changes gets new text, and the fields of the paragraph are
+        turned into their results only when one does.
+        """
+        changes = []
+        for run in self.runs:
+            text = run.text
+            new_text = replace(text)
+            if new_text != text:
+                changes.append((run, new_text))
+        if changes:
+            self._p.flatten_fields()
+            for run, new_text in changes:
+                run.text = new_text
         return self
 
     def insert_text(self, position, new_text):
         """
         Inserts text at a given position.
         """
+        if not new_text:
+            return self
+        self._p.flatten_fields()
         runend = 0
         runstart = 0
         for run in self.runs:
@@ -683,6 +703,9 @@ class Paragraph(Parented, BookmarkParent):
         """
         assert new_text
         assert old_text
+        if old_text not in self.text:
+            return self
+        self._p.flatten_fields()
         startpos = 0
         while startpos < len(self.text):
             try:
@@ -699,26 +722,34 @@ class Paragraph(Parented, BookmarkParent):
         """
         Left strip paragraph text.
         """
-        while self.runs:
-            run = self.runs[0]
-            run.text = run.text.lstrip(chars)
-            if not run.text and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
-                run._r.getparent().remove(run._r)
-            else:
-                break
-        return self
+        return self._strip_runs(lambda text: text.lstrip(chars))
 
     def rstrip(self, chars=None):
         """
         Right strip paragraph text.
         """
-        while self.runs:
-            run = self.runs[len(self.runs) - 1]
-            run.text = run.text.rstrip(chars)
-            if not run.text and len(run.footnote_reference_ids) == 0 and len(run.endnote_reference_ids) == 0:
-                run._r.getparent().remove(run._r)
-            else:
+        return self._strip_runs(lambda text: text.rstrip(chars), last_first=True)
+
+    def _strip_runs(self, strip, last_first=False):
+        """
+        Give each run the text that *strip* makes of its text, up to the first
+        run with some text left or with a note reference. Remove the runs left
+        empty, but not a picture or a field mark, which have no text. The
+        fields are turned into their results only when some text changes.
+        """
+        runs = self.runs
+        for run in reversed(runs) if last_first else runs:
+            text = run.text
+            stripped = strip(text)
+            if stripped != text:
+                if self._p.has_fields:
+                    self._p.flatten_fields()
+                    return self._strip_runs(strip, last_first)
+                run.text = stripped
+            if stripped or run.footnote_reference_ids or run.endnote_reference_ids:
                 break
+            if not run._r.has_picture_or_field_mark:
+                run._r.getparent().remove(run._r)
         return self
 
     def strip(self, chars=None):
