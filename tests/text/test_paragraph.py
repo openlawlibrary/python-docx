@@ -179,6 +179,68 @@ class DescribeParagraph(object):
         paragraph.number, paragraph.number
         assert number_.call_count == 1
 
+    def it_reads_its_style_again_after_its_style_is_set(self):
+        paragraph = Document().add_paragraph()
+        assert paragraph.style.name == 'Normal'
+        paragraph.style = 'Heading 1'
+        assert paragraph.style.name == 'Heading 1'
+
+    def it_reads_its_style_again_after_a_change_in_its_xml(self):
+        paragraph = Document().add_paragraph()
+        assert paragraph.style.name == 'Normal'
+        paragraph._p.style = 'Heading1'
+        assert paragraph.style.name == 'Heading 1'
+
+    def it_shares_its_style_with_another_paragraph_of_the_same_xml(self):
+        document = Document()
+        paragraph = document.add_paragraph()
+        other = Paragraph(paragraph._p, paragraph._parent)
+        assert other.style.name == 'Normal'
+        paragraph.style = 'Heading 1'
+        assert other.style.name == 'Heading 1'
+
+    def it_reads_its_style_again_after_its_style_is_deleted(self):
+        document = Document()
+        paragraph = document.add_paragraph('Title', 'Heading 1')
+        assert paragraph.style.name == 'Heading 1'
+
+        document.styles['Heading 1'].delete()
+
+        assert paragraph.style.name == 'Normal'
+
+    def it_reads_its_style_again_after_the_default_style_changes(self):
+        document = Document()
+        paragraph = document.add_paragraph()
+        assert paragraph.style.name == 'Normal'
+
+        document.styles['Normal'].element.default = False
+        document.styles['Heading 1'].element.default = True
+
+        assert paragraph.style.name == 'Heading 1'
+
+    @pytest.mark.parametrize('add', [
+        lambda document: document.add_paragraph('Title', 'Heading 1'),
+        lambda document: document.add_table(1, 1).cell(0, 0).add_paragraph(
+            'Title', 'Heading 1'),
+    ])
+    def it_reads_its_style_in_the_document_it_moves_to(self, add):
+        document, other = Document(), Document()
+        paragraph = add(document)
+        assert paragraph.style.element.getparent() is document.styles.element
+
+        other.element.body.insert(0, document.element.body[0])
+
+        moved = Paragraph(paragraph._p, other._body)
+        assert moved.style.element.getparent() is other.styles.element
+
+    def it_reads_its_list_level_again_after_its_style_changes(self):
+        paragraph = Document().add_paragraph('Item', 'List Number')
+        assert _num_format(paragraph.lvl_from_style_props) == 'decimal'
+
+        paragraph.style = 'List Bullet'
+
+        assert _num_format(paragraph.lvl_from_style_props) == 'bullet'
+
     def it_reads_its_number_after_it_gets_a_list_style(self):
         paragraph = Document().add_paragraph('Item')
         paragraph.text
@@ -940,6 +1002,10 @@ def _read(paragraph):
     paragraph.text, paragraph.number, paragraph.style
     [run.text for run in paragraph.runs]
     return paragraph
+
+
+def _num_format(lvl):
+    return lvl.find(qn('w:numFmt')).get(qn('w:val'))
 
 
 def _r(p, idx):

@@ -93,10 +93,16 @@ class DescribeDocumentPart(object):
         settings = document_part.settings
         assert settings is settings_
 
-    def it_provides_access_to_the_document_styles(self, styles_fixture):
-        document_part, styles_ = styles_fixture
-        styles = document_part.styles
-        assert styles is styles_
+    def it_provides_access_to_the_document_styles(
+            self, _styles_part_prop_, styles_part_):
+        document_part = DocumentPart(None, None, None, None)
+        _styles_part_prop_.return_value = styles_part_
+
+        styles, again = document_part.styles, document_part.styles
+
+        assert isinstance(styles, Styles)
+        assert styles._element is again._element is styles_part_.element
+        assert _styles_part_prop_.call_count == 1
 
     def it_provides_access_to_its_core_properties(self, core_props_fixture):
         document_part, core_properties_ = core_props_fixture
@@ -293,13 +299,6 @@ class DescribeDocumentPart(object):
         _settings_part_prop_.return_value = settings_part_
         settings_part_.settings = settings_
         return document_part, settings_
-
-    @pytest.fixture
-    def styles_fixture(self, _styles_part_prop_, styles_part_, styles_):
-        document_part = DocumentPart(None, None, None, None)
-        _styles_part_prop_.return_value = styles_part_
-        styles_part_.styles = styles_
-        return document_part, styles_
 
     # fixture components ---------------------------------------------
 

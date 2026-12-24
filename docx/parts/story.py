@@ -73,6 +73,11 @@ class BaseStoryPart(XmlPart):
         return max(used_ids) + 1
 
     @lazyproperty
+    def _styles_element(self):
+        """The `w:styles` element of the document this part belongs to."""
+        return self._document_part._styles_element
+
+    @lazyproperty
     def _document_part(self):
         """|DocumentPart| object for this package."""
         return self.package.main_document_part

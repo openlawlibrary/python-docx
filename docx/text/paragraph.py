@@ -35,8 +35,6 @@ class Paragraph(Parented, BookmarkParent):
         self._number = None
         self._number_read = False
         self._cache = {}
-        self._lvl_from_para_props = None
-        self._lvl_from_style_props = None
 
     def add_footnote(self, num_format=None, auto_paragraph=True):
         """
@@ -487,13 +485,12 @@ class Paragraph(Parented, BookmarkParent):
         Returns ``<w:lvl>`` numbering level paragraph formatting for the current paragraph using
         numbering linked via the direct paragraph formatting.
         """
-        if self._lvl_from_para_props is None:
-            try:
-                self._lvl_from_para_props = self._p.lvl_from_para_props(
-                    self.part.numbering_part._element, self.part.cached_styles)
-            except (AttributeError, NotImplementedError):
-                return None
-        return self._lvl_from_para_props
+        try:
+            part = self.part
+            return self._p.lvl_from_para_props(
+                part.numbering_part._element, part.cached_styles)
+        except (AttributeError, NotImplementedError):
+            return None
 
     @property
     def lvl_from_style_props(self):
@@ -501,13 +498,12 @@ class Paragraph(Parented, BookmarkParent):
         Returns ``<w:lvl>`` numbering level paragraph formatting for the current paragraph using
         numbering linked via the paragraph style formatting.
         """
-        if self._lvl_from_style_props is None:
-            try:
-                self._lvl_from_style_props = self._p.lvl_from_style_props(self.part.numbering_part._element,
-                                                                          self.part.cached_styles)
-            except (AttributeError, NotImplementedError):
-                return None
-        return self._lvl_from_style_props
+        try:
+            part = self.part
+            return self._p.lvl_from_style_props(
+                part.numbering_part._element, part.cached_styles)
+        except (AttributeError, NotImplementedError):
+            return None
 
     @property
     def para_numbering_format(self):
@@ -551,7 +547,6 @@ class Paragraph(Parented, BookmarkParent):
         return self._element.bookmarkEnd_lst
 
     @property
-    @cache
     def style(self):
         """
         Read/Write. |_ParagraphStyle| object representing the style assigned
@@ -560,9 +555,22 @@ class Paragraph(Parented, BookmarkParent):
         A paragraph style name can be assigned in lieu of a paragraph style
         object. Assigning |None| removes any applied style, making its
         effective value the default paragraph style for the document.
+
+        The ``<w:p>`` element caches it for every |Paragraph| object of the
+        element. Any change in the element or in the styles invalidates the
+        cache, and so does a move of the element to another document.
         """
-        style_id = self._p.style
-        return self.part.get_style(style_id, WD_STYLE_TYPE.PARAGRAPH)
+        p = self._p
+        if p._style is not None:
+            style, changes = p._style
+            styles = style.element.getparent()
+            if (styles is self.part._styles_element and
+                    styles.changes == changes):
+                return style
+        style = self.part.get_style(p.style, WD_STYLE_TYPE.PARAGRAPH)
+        if style is not None:
+            p._style = (style, style.element.getparent().changes)
+        return style
 
     @style.setter
     def style(self, style_or_name):
