@@ -309,7 +309,8 @@ class CT_Styles(BaseOxmlElement):
 
         It is the same dict each time, for as long as this element lives.
         Any change in this element invalidates it, and the next call brings
-        it up to date, so code that holds it sees later changes.
+        it up to date. Code that holds the dict sees the change only after
+        that call.
         """
         styles_by_id = self._styles_by_id
         if styles_by_id is None:
