@@ -9,6 +9,7 @@ from __future__ import absolute_import
 
 from lxml import etree
 
+import copy
 import re
 
 from collections.abc import MutableMapping
@@ -735,6 +736,8 @@ class _ChangeTrackingAttrib(MutableMapping):
     """
     The attributes of an element, as ``element.attrib`` gives them, that
     invalidate caches on each change, as a change to the element does.
+    ``lxml`` does not take it for its own type, so the ``attrib.update()`` of
+    a plain ``lxml`` element needs ``dict(element.attrib)``.
     """
 
     __slots__ = ('_element', '_attrib')
@@ -758,8 +761,23 @@ class _ChangeTrackingAttrib(MutableMapping):
     def __repr__(self):
         return repr(self._attrib)
 
+    def __copy__(self):
+        return copy.copy(self._attrib)
+
+    def __deepcopy__(self, memo):
+        return copy.deepcopy(self._attrib, memo)
+
     def get(self, key, default=None):
         return self._attrib.get(key, default)
+
+    def keys(self):
+        return self._attrib.keys()
+
+    def values(self):
+        return self._attrib.values()
+
+    def items(self):
+        return self._attrib.items()
 
     def __setitem__(self, key, value):
         _changed(self._element)
@@ -779,7 +797,7 @@ class _ChangeTrackingAttrib(MutableMapping):
 
     def update(self, *args, **kwargs):
         _changed(self._element)
-        self._attrib.update(*args, **kwargs)
+        self._attrib.update(dict(*args, **kwargs))
 
 
 def _set_text(self, value):
@@ -817,7 +835,8 @@ class ChangeTrackingElement(etree.ElementBase):
     # must not define it, or every element would look like a cache holder.
     # The functions of ``lxml.etree`` that change an element without its
     # methods, such as ``SubElement()`` and ``strip_elements()``, are not
-    # used on documents.
+    # used on documents. They leave stale caches, also for a new |Paragraph|
+    # of the same element, because the element holds its caches.
 
     def append(self, element):
         _moved((element,))

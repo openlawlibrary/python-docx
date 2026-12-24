@@ -6,10 +6,13 @@ Test suite for docx.oxml.xmlchemy
 
 from __future__ import absolute_import, print_function, unicode_literals
 
+import copy
 import os
 import re
 
 import pytest
+
+from lxml import etree
 
 import docx
 
@@ -142,6 +145,26 @@ class DescribeChangeTrackingElement(object):
         change(holder)
         assert holder.invalidated
 
+    def it_gives_its_attributes_as_lxml_does(self, attrib_fixture):
+        element, read = attrib_fixture
+        value, expected_value = read(element), read(_plain(element))
+        assert value == expected_value
+        assert type(value) is type(expected_value)
+
+    @pytest.mark.parametrize('copy_', [copy.copy, copy.deepcopy])
+    def it_does_not_change_with_a_copy_of_its_attributes(self, copy_):
+        element = parse_xml('<w:x %s a="1"/>' % nsdecls('w'))
+        copy_(element.attrib)['a'] = '2'
+        assert element.get('a') == '1'
+
+    def it_can_take_the_attributes_of_another_element(self):
+        element, other = (
+            parse_xml('<w:x %s %s="1"/>' % (nsdecls('w'), name))
+            for name in ('a', 'b')
+        )
+        element.attrib.update(other.attrib, c='2')
+        assert dict(element.attrib) == {'a': '1', 'b': '1', 'c': '2'}
+
     # fixture --------------------------------------------------------
 
     @pytest.fixture(params=[
@@ -176,6 +199,21 @@ class DescribeChangeTrackingElement(object):
             % nsdecls('w')
         )
         return holder, request.param
+
+    @pytest.fixture(params=[
+        lambda el: el.attrib.keys(),
+        lambda el: el.attrib.values(),
+        lambda el: el.attrib.items(),
+        lambda el: copy.copy(el.attrib),
+        lambda el: copy.deepcopy(el.attrib),
+    ])
+    def attrib_fixture(self, request):
+        element = parse_xml('<w:x %s a="1" b="2"/>' % nsdecls('w'))
+        return element, request.param
+
+
+def _plain(element):
+    return etree.fromstring(etree.tostring(element))
 
 
 class DescribeSerializeForReading(object):
