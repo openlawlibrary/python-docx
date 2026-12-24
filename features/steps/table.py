@@ -453,7 +453,10 @@ def then_the_reported_width_of_the_cell_is_width(context, width):
 def then_the_row_cells_text_is_expected_text(context, encoded_text):
     expected_text = encoded_text.replace('\\', '\n')
     table = context.table_
-    cells_text = ' '.join(c.text for row in table.rows for c in row.cells)
+    # an empty cell, such as one a vertical merge covers, is written '-'
+    cells_text = ' '.join(
+        c.text or '-' for row in table.rows for c in row.cells
+    )
     assert cells_text == expected_text, 'got %s' % cells_text
 
 

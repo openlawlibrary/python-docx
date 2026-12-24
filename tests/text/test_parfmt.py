@@ -133,11 +133,11 @@ class DescribeParagraphFormat(object):
 
     @pytest.fixture(params=[
         ('w:p',                          WD_ALIGN_PARAGRAPH.LEFT,
-         'w:p/w:pPr/w:jc{w:val=left}'),
+         'w:p/w:pPr/w:jc{w:val=start}'),
         ('w:p/w:pPr',                    WD_ALIGN_PARAGRAPH.CENTER,
          'w:p/w:pPr/w:jc{w:val=center}'),
         ('w:p/w:pPr/w:jc{w:val=center}', WD_ALIGN_PARAGRAPH.RIGHT,
-         'w:p/w:pPr/w:jc{w:val=right}'),
+         'w:p/w:pPr/w:jc{w:val=end}'),
         ('w:p/w:pPr/w:jc{w:val=right}',  None,
          'w:p/w:pPr'),
         ('w:p',                          None,
