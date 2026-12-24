@@ -5,6 +5,7 @@ Custom element classes related to the styles part
 """
 
 from ..enum.style import WD_STYLE_TYPE
+from .ns import qn
 from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String
 from .xmlchemy import (
     BaseOxmlElement, OptionalAttribute, RequiredAttribute, ZeroOrMore,
@@ -325,6 +326,9 @@ class CT_Styles(BaseOxmlElement):
     #: False when a change has made `_styles_by_id` stale.
     _styles_by_id_current = False
 
+    #: The cached dict of the first style of each name, or None.
+    _styles_by_name = None
+
     #: The cached default style of each type, or None.
     _defaults = None
 
@@ -336,6 +340,7 @@ class CT_Styles(BaseOxmlElement):
 
     def _invalidate_caches(self):
         self._styles_by_id_current = False
+        self._styles_by_name = None
         self._defaults = None
         self.changes += 1
 
@@ -400,14 +405,18 @@ class CT_Styles(BaseOxmlElement):
 
     def get_by_name(self, name):
         """
-        Return the ``<w:style>`` child element having ``<w:name>`` child
-        element with value *name*, or |None| if not found.
+        Return the first ``<w:style>`` child element having ``<w:name>``
+        child element with value *name*, or |None| if not found. The styles
+        are cached by name, and any change in this element invalidates the
+        cache.
         """
-        xpath = 'w:style[w:name/@w:val="%s"]' % name
-        try:
-            return self.xpath(xpath)[0]
-        except IndexError:
-            return None
+        styles_by_name = self._styles_by_name
+        if styles_by_name is None:
+            styles_by_name = self._styles_by_name = {}
+            for style_name in self.xpath('w:style/w:name[@w:val]'):
+                styles_by_name.setdefault(
+                    style_name.get(qn('w:val')), style_name.getparent())
+        return styles_by_name.get(name)
 
     def _iter_styles(self):
         """

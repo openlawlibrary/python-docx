@@ -70,6 +70,37 @@ class DescribeCT_Styles(object):
         assert styles.styles_by_id()['A'] is styles[0]
         assert styles.get_by_id('A') is styles[0]
 
+    def it_finds_the_first_style_that_has_a_name(self):
+        styles = element(
+            'w:styles/(w:style,w:style/w:name{w:val=Foo},'
+            'w:style/w:name{w:val=Foo})'
+        )
+        assert styles.get_by_name('Foo') is styles[1]
+        assert styles.get_by_name('Bar') is None
+        assert styles.get_by_name(None) is None
+
+    def it_finds_a_style_whose_name_has_a_double_quote(self):
+        styles = element('w:styles')
+        style = styles.add_style_of_type(
+            'My "Foo"', WD_STYLE_TYPE.PARAGRAPH, False)
+        assert styles.get_by_name('My "Foo"') is style
+
+    def it_finds_a_style_by_name_without_another_search(self, request):
+        styles = element(
+            'w:styles/(w:style/w:name{w:val=Foo},w:style/w:name{w:val=Bar})'
+        )
+        styles.get_by_name('Foo')
+        xpath_ = method_mock(request, CT_Styles, 'xpath')
+        assert styles.get_by_name('Bar') is styles[1]
+        xpath_.assert_not_called()
+
+    def it_finds_a_style_by_name_again_after_a_change(
+            self, name_change_fixture):
+        styles, change, expected_ids = name_change_fixture
+        assert _ids_by_name(styles) == ['A', 'B', None]
+        change(styles)
+        assert _ids_by_name(styles) == expected_ids
+
     def it_finds_the_last_default_style_of_a_type(self):
         styles = element(
             'w:styles/(w:style{w:type=paragraph,w:default=1,w:styleId=A},'
@@ -141,8 +172,34 @@ class DescribeCT_Styles(object):
         )
         return styles, change, expected_style_id
 
+    @pytest.fixture(params=[
+        (lambda styles: setattr(styles[0], 'name_val', 'Baz'),
+         [None, 'B', 'A']),
+        (lambda styles: styles[0].find(qn('w:name')).set(qn('w:val'), 'Baz'),
+         [None, 'B', 'A']),
+        (lambda styles: styles[0].remove(styles[0].find(qn('w:name'))),
+         [None, 'B', None]),
+        (lambda styles: styles.remove(styles[1]), ['A', None, None]),
+        (lambda styles: styles.add_style_of_type(
+            'Baz', WD_STYLE_TYPE.PARAGRAPH, False), ['A', 'B', 'Baz']),
+        (lambda styles: styles.insert(0, element(
+            'w:style{w:styleId=C}/w:name{w:val=Foo}')), ['C', 'B', None]),
+    ])
+    def name_change_fixture(self, request):
+        change, expected_ids = request.param
+        styles = element(
+            'w:styles/(w:style{w:styleId=A}/w:name{w:val=Foo},'
+            'w:style{w:styleId=B}/w:name{w:val=Bar})'
+        )
+        return styles, change, expected_ids
+
 
 # helpers ------------------------------------------------------------
+
+def _ids_by_name(styles):
+    found = [styles.get_by_name(name) for name in ('Foo', 'Bar', 'Baz')]
+    return [None if style is None else style.styleId for style in found]
+
 
 def _style(styles, style_id):
     return styles.xpath('w:style[@w:styleId="%s"]' % style_id)[0]
@@ -155,8 +212,10 @@ def _styles_with_caches():
     )
     styles.styles_by_id()
     styles[1].styleId = 'C'
+    styles[1].name_val = 'Foo'
     # fill every cache after the last change, which empties them
     styles.styles_by_id()
+    styles.get_by_name('Foo')
     styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
     [style.numId for style in styles]
     return styles
