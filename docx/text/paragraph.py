@@ -558,13 +558,14 @@ class Paragraph(Parented, BookmarkParent):
 
         The ``<w:p>`` element caches it for every |Paragraph| object of the
         element. Any change in the element or in the styles invalidates the
-        cache.
+        cache, and so does a move of the element to another document.
         """
         p = self._p
         if p._style is not None:
             style, changes = p._style
             styles = style.element.getparent()
-            if styles is not None and styles.changes == changes:
+            if (styles is self.part._styles_element and
+                    styles.changes == changes):
                 return style
         style = self.part.get_style(p.style, WD_STYLE_TYPE.PARAGRAPH)
         if style is not None:

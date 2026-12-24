@@ -218,6 +218,21 @@ class DescribeParagraph(object):
 
         assert paragraph.style.name == 'Heading 1'
 
+    @pytest.mark.parametrize('add', [
+        lambda document: document.add_paragraph('Title', 'Heading 1'),
+        lambda document: document.add_table(1, 1).cell(0, 0).add_paragraph(
+            'Title', 'Heading 1'),
+    ])
+    def it_reads_its_style_in_the_document_it_moves_to(self, add):
+        document, other = Document(), Document()
+        paragraph = add(document)
+        assert paragraph.style.element.getparent() is document.styles.element
+
+        other.element.body.insert(0, document.element.body[0])
+
+        moved = Paragraph(paragraph._p, other._body)
+        assert moved.style.element.getparent() is other.styles.element
+
     def it_reads_its_list_level_again_after_its_style_changes(self):
         paragraph = Document().add_paragraph('Item', 'List Number')
         assert _num_format(paragraph.lvl_from_style_props) == 'decimal'
