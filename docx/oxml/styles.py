@@ -105,6 +105,10 @@ class CT_LsdException(BaseOxmlElement):
         setattr(self, attr_name, value)
 
 
+#: A cache that has not been read yet, where None is a value.
+_NOT_READ = object()
+
+
 class CT_Style(BaseOxmlElement):
     """
     A ``<w:style>`` element, representing a style definition
@@ -132,6 +136,27 @@ class CT_Style(BaseOxmlElement):
     styleId = OptionalAttribute('w:styleId', ST_String)
     default = OptionalAttribute('w:default', ST_OnOff)
     customStyle = OptionalAttribute('w:customStyle', ST_OnOff)
+
+    @property
+    def numId(self):
+        """
+        The numId of the ``w:numPr`` of this style, or None if it has none.
+        It is cached, and any change in this element invalidates the cache.
+        """
+        numId = self._numId
+        if numId is _NOT_READ:
+            try:
+                numId = self.pPr.numPr.numId.val
+            except AttributeError:
+                numId = None
+            self._numId = numId
+        return numId
+
+    #: The cached numId, or _NOT_READ (see numId).
+    _numId = _NOT_READ
+
+    def _invalidate_caches(self):
+        self._numId = _NOT_READ
 
     @property
     def basedOn_val(self):
