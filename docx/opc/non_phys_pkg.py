@@ -7,12 +7,13 @@ Provides a general interface to a *non-physical* OPC package, such as a zip file
 from __future__ import absolute_import
 
 import base64
+from collections import namedtuple
 
-from docx.parts.image import ImagePart
-from docx.image.image import Image
 from .packuri import PackURI
-from .part import XmlPart
 from .pkgwriter import _ContentTypesItem
+
+
+_PartMeta = namedtuple('_PartMeta', ('partname', 'content_type'))
 
 
 class StrPkgReader(object):
@@ -63,25 +64,14 @@ class StrPkgReader(object):
     @property
     def content_types_xml(self):
         """
-        Return the `[Content_Types].xml` blob from the package.
+        Return the `[Content_Types].xml` blob from the package, made from
+        the name and content type of each ``<pkg:part>``.
         """
-        parts = self._get_parts()
-        cti = _ContentTypesItem.from_parts(parts)
-        return cti.blob
-
-    def _get_parts(self):
-        parts = []
-        pkg_meta = self._get_pkg_meta()
-        for part_name, content_type in pkg_meta:
-            blob = self.blob_for(part_name)
-            if 'image' in content_type:
-                image = Image(blob, None, None, content_type)
-                part = ImagePart.from_image(image, PackURI(part_name))
-            else:
-                part = XmlPart.load(PackURI(part_name), content_type, blob,
-                                    None)
-            parts.append(part)
-        return parts
+        parts = [
+            _PartMeta(PackURI(part_name), content_type)
+            for part_name, content_type in self._get_pkg_meta()
+        ]
+        return _ContentTypesItem.from_parts(parts).blob
 
     def _get_pkg_meta(self):
         pkg_meta = []
