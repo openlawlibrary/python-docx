@@ -219,59 +219,64 @@ class CT_Numbering(BaseOxmlElement):
         """
         next_num_id = self._next_numId
         num = CT_Num.new(next_num_id, abstractNum_id)
-        self._invalidate_num_caches()
         return self._insert_num(num)
 
     @property
     def _num_caches(self):
         """
-        Per-instance lookup caches: ``abstractNum`` maps numId to its
-        |CT_AbstractNum| (or None), ``start_override`` maps (numId, ilvl) to
+        Per-instance lookup caches: ``abstractNum`` maps numId to the
+        |CT_AbstractNum| that its ``<w:num>`` names (or None) and the style
+        id that its ``w:numStyleLink`` names (or None), ``styleLink`` maps a
+        style id to the |CT_AbstractNum| whose ``w:styleLink`` names it (it
+        is None until it is made), ``start_override`` maps (numId, ilvl) to
         the startOverride value (None if there is none), ``override_lvl``
         maps (numId, ilvl) to the |CT_Lvl| in the ``w:lvlOverride`` (None if
-        there is none), ``lvl`` maps (numId, ilvl) to the |CT_Lvl| that
-        applies, ``num`` maps the ``w:numId`` of each ``<w:num>`` to that
-        element (see ``_num_of``), and
-        ``labels`` maps a story element to the list items of its paragraphs
-        (see ``_count_list_items``). Numbering definitions,
-        paragraph properties and styles are treated as immutable during a
-        document read (the same assumption Paragraph._number and the text
-        cache already make); ``add_num`` and ``set_li_lvl`` invalidate, and
-        a change to the paragraphs of a story forgets its list items (see
+        there is none), ``lvl`` maps (|CT_AbstractNum|, ilvl) to its
+        |CT_Lvl|, ``num`` maps the ``w:numId`` of each ``<w:num>`` to that
+        element (see ``_num_of``), and ``labels`` maps a story element to
+        the list items of its paragraphs (see ``_count_list_items``).
+
+        All but ``labels`` hold only what is in this element, and any change
+        in it invalidates them all. The styles are read on each call (see
+        ``_abstractNum_of_numbering_style``). The list items also depend on
+        the paragraphs and the styles, which are outside this element: a
+        change to them must forget the list items (see
         ``forget_list_items``).
+
         Holding paragraph elements as keys keeps their lxml proxies alive,
-        which keeps identity-based lookups stable. The cache itself lives on
-        this element's proxy, so it survives only while the element is
-        referenced from Python (e.g. via NumberingPart) and is silently
+        which keeps identity-based lookups stable. The caches themselves
+        live on this element's proxy, so they survive only while the element
+        is referenced from Python (e.g. via NumberingPart) and are silently
         rebuilt otherwise.
         """
-        try:
-            return self._num_caches_dict
-        except AttributeError:
-            caches = {
-                'abstractNum': {}, 'start_override': {}, 'override_lvl': {},
-                'labels': {}, 'lvl': {}, 'num': {},
+        caches = self._num_caches_dict
+        if caches is None:
+            caches = self._num_caches_dict = {
+                'abstractNum': {}, 'styleLink': None, 'start_override': {},
+                'override_lvl': {}, 'labels': {}, 'lvl': {}, 'num': {},
             }
-            self._num_caches_dict = caches
-            return caches
+        return caches
 
-    def _invalidate_num_caches(self):
-        try:
-            del self._num_caches_dict
-        except AttributeError:
-            pass
+    #: The lookup caches, or None (see _num_caches).
+    _num_caches_dict = None
+
+    def _invalidate_caches(self):
+        self._num_caches_dict = None
 
     def forget_list_items(self):
         """
         Forget the count of the list items. Call this after a paragraph is
         added to, removed from or moved in the document, or gets a different
-        style: the count is for all the paragraphs of a story together.
+        style or list, or after a style changes its list: the count is for
+        all the paragraphs of a story together.
 
         |Paragraph| calls it for the changes that its methods make. Code
-        that changes the XML directly must call it: the count has no means
-        to see such a change, and ``get_num_for_p`` counts again by itself
-        only for a paragraph that it does not know. The removal of a table
-        that holds list items is an example.
+        that changes the XML of the paragraphs or the styles directly must
+        call it: the count is the one cache that is not invalidated by such
+        a change, and ``get_num_for_p`` counts again by itself only for a
+        paragraph that it does not know. The removal of a table that holds
+        list items is an example. A change in this element invalidates the
+        count with its other caches.
         """
         self._num_caches['labels'].clear()
 
@@ -284,10 +289,29 @@ class CT_Numbering(BaseOxmlElement):
         if styles_cache:
             self._styles_cache = styles_cache
 
+    #: The styles that use_styles got, or None.
+    _styles_cache = None
+
     def get_abstractNum(self, numId, _linked_from=()):
         """
         Returns |CT_AbstractNum| instance with corresponding
         paragraph ``pPr.numPr.numId`` if any
+
+        A definition with a ``w:numStyleLink`` has no levels of its own.
+        They are in the definition of its numbering style. If the link has
+        no target, the definition is the one that holds the link.
+        """
+        abstractNum, link = self._named_abstractNum(numId)
+        if link is None:
+            return abstractNum
+        target = self._abstractNum_of_numbering_style(link, _linked_from + (numId,))
+        return abstractNum if target is None else target
+
+    def _named_abstractNum(self, numId):
+        """
+        Return the |CT_AbstractNum| that the ``<w:num>`` having *numId*
+        names, or None, and the style id that its ``w:numStyleLink`` names,
+        or None.
         """
         cache = self._num_caches['abstractNum']
         try:
@@ -308,46 +332,38 @@ class CT_Numbering(BaseOxmlElement):
                     abstractNum = el
                     break
 
-        # A definition with a numStyleLink has no levels of its own. They
-        # are in the definition of its numbering style. If the link has no
-        # target, the definition has only the levels that it holds.
         link = abstractNum.find(qn('w:numStyleLink')) if abstractNum is not None else None
-        if link is not None:
-            target, styles_known = self._abstractNum_of_numbering_style(
-                link.get(qn('w:val')), _linked_from + (numId,))
-            if target is not None:
-                abstractNum = target
-            elif not styles_known:
-                # The styles can give the target later (see use_styles).
-                return abstractNum
-
-        cache[numId] = abstractNum
-        return abstractNum
+        named = cache[numId] = (abstractNum, None if link is None else link.get(qn('w:val')))
+        return named
 
     def _abstractNum_of_numbering_style(self, style_id, linked_from):
         """
-        Return ``(abstractNum, styles_known)`` for the numbering style having
-        *style_id*. The definition is the one whose ``w:styleLink`` names
-        the style, or else the one of the ``w:num`` that the style names in
-        ``styles.xml`` (DCMR 21-522: no ``w:styleLink`` names the styles
-        "RegsList2" and "RegsList3"). It is None if there is none.
-        *styles_known* is False if the styles were necessary and are not
-        known. *linked_from* has the numIds that led here, to stop a loop.
+        Return the |CT_AbstractNum| of the numbering style having
+        *style_id*: the one whose ``w:styleLink`` names the style, or else
+        the one of the ``w:num`` that the style names in ``styles.xml``
+        (DCMR 21-522: no ``w:styleLink`` names the styles "RegsList2" and
+        "RegsList3"). It is None if there is none. The styles are those
+        that ``use_styles`` got. They are read again on each call, as a
+        change in them does not invalidate the caches of this element; each
+        style caches its own numId. *linked_from* has the numIds that led
+        here, to stop a loop.
         """
-        for el in self.abstractNum_lst:
-            styleLink = el.find(qn('w:styleLink'))
-            if styleLink is not None and styleLink.get(qn('w:val')) == style_id:
-                return el, True
-        styles_cache = getattr(self, '_styles_cache', None)
-        if not styles_cache:
-            return None, False
-        try:
-            numId = styles_cache[style_id].pPr.numPr.numId.val
-        except (KeyError, AttributeError):
-            return None, True
+        caches = self._num_caches
+        styleLinks = caches['styleLink']
+        if styleLinks is None:
+            styleLinks = caches['styleLink'] = {}
+            for el in self.abstractNum_lst:
+                styleLink = el.find(qn('w:styleLink'))
+                if styleLink is not None:
+                    styleLinks.setdefault(styleLink.get(qn('w:val')), el)
+        abstractNum = styleLinks.get(style_id)
+        if abstractNum is not None:
+            return abstractNum
+        style = self._styles_cache.get(style_id) if self._styles_cache else None
+        numId = None if style is None else style.numId
         if not numId or numId in linked_from:
-            return None, True
-        return self.get_abstractNum(numId, linked_from), True
+            return None
+        return self.get_abstractNum(numId, linked_from)
 
     def get_lvl_from_props(self, p, styles_cache=None):
         """
@@ -375,7 +391,7 @@ class CT_Numbering(BaseOxmlElement):
             elif numPr is None:
                 return None
             else:
-                props = self._get_ilvl_and_numId(p, getattr(self, '_styles_cache', None))
+                props = self._get_ilvl_and_numId(p, self._styles_cache)
         except AttributeError:
             return None
         if props is None:
@@ -590,17 +606,16 @@ class CT_Numbering(BaseOxmlElement):
         *ilvl*: the one in its ``w:lvlOverride``, or else the one of its
         definition. Return None if there is none.
         """
+        lvl_el = self._override_lvl(numId, ilvl)
+        if lvl_el is not None:
+            return lvl_el
+        abstractNum_el = self.get_abstractNum(numId)
+        if abstractNum_el is None:
+            return None
         cache = self._num_caches['lvl']
-        key = (numId, ilvl)
+        key = (abstractNum_el, ilvl)
         if key not in cache:
-            lvl_el = self._override_lvl(numId, ilvl)
-            if lvl_el is None:
-                abstractNum_el = self.get_abstractNum(numId)
-                lvl_el = abstractNum_el.get_lvl(ilvl) if abstractNum_el is not None else None
-                if numId not in self._num_caches['abstractNum']:
-                    # The definition can change when the styles are known.
-                    return lvl_el
-            cache[key] = lvl_el
+            cache[key] = abstractNum_el.get_lvl(ilvl)
         return cache[key]
 
     def _override_lvl(self, numId, ilvl):
@@ -708,7 +723,7 @@ class CT_Numbering(BaseOxmlElement):
             num = prev_p.pPr.numPr.numId.val
         para_el.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = num
         para_el.get_or_add_pPr().get_or_add_numPr().get_or_add_ilvl().val = ilvl
-        self._invalidate_num_caches()
+        self.forget_list_items()
 
 class CT_AbstractNum(BaseOxmlElement):
     """

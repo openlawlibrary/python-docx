@@ -21,7 +21,7 @@ from .oxml.unitdata.table import a_gridCol, a_tbl, a_tblGrid, a_tc, a_tr
 from .oxml.unitdata.text import a_p
 from .unitutil.cxml import element, xml
 from .unitutil.file import snippet_seq
-from .unitutil.mock import instance_mock, property_mock
+from .unitutil.mock import class_mock, instance_mock, property_mock
 
 
 class DescribeTable(object):
@@ -163,9 +163,9 @@ class DescribeTable(object):
 
     @pytest.fixture(params=[
         ('w:tbl/w:tblPr', WD_TABLE_ALIGNMENT.LEFT,
-         'w:tbl/w:tblPr/w:jc{w:val=left}'),
+         'w:tbl/w:tblPr/w:jc{w:val=start}'),
         ('w:tbl/w:tblPr/w:jc{w:val=left}', WD_TABLE_ALIGNMENT.RIGHT,
-         'w:tbl/w:tblPr/w:jc{w:val=right}'),
+         'w:tbl/w:tblPr/w:jc{w:val=end}'),
         ('w:tbl/w:tblPr/w:jc{w:val=right}', None,
          'w:tbl/w:tblPr'),
     ])
@@ -188,13 +188,13 @@ class DescribeTable(object):
 
     @pytest.fixture(params=[
         ('w:tbl/w:tblPr', True,
-         'w:tbl/w:tblPr/w:tblLayout{w:type=autofit}'),
+         'w:tbl/w:tblPr/(w:tblW{w:type=auto},w:tblLayout{w:type=autofit})'),
         ('w:tbl/w:tblPr', False,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
         ('w:tbl/w:tblPr', None,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
         ('w:tbl/w:tblPr/w:tblLayout{w:type=fixed}', True,
-         'w:tbl/w:tblPr/w:tblLayout{w:type=autofit}'),
+         'w:tbl/w:tblPr/(w:tblW{w:type=auto},w:tblLayout{w:type=autofit})'),
         ('w:tbl/w:tblPr/w:tblLayout{w:type=autofit}', False,
          'w:tbl/w:tblPr/w:tblLayout{w:type=fixed}'),
     ])
@@ -490,7 +490,7 @@ class Describe_Cell(object):
         ('w:tc/w:p', 'foobar',
          'w:tc/w:p/w:r/w:t"foobar"'),
         ('w:tc/w:p', 'fo\tob\rar\n',
-         'w:tc/w:p/w:r/(w:t"fo",w:tab,w:t"ob",w:br,w:t"ar",w:br)'),
+         'w:tc/w:p/w:r/(w:t"fo",w:tab,w:t"ob",w:cr,w:t"ar",w:br)'),
         ('w:tc/(w:tcPr, w:p, w:tbl, w:p)', 'foobar',
          'w:tc/(w:tcPr, w:p/w:r/w:t"foobar")'),
     ])
@@ -711,10 +711,9 @@ class Describe_Row(object):
         assert row._tr.xml == expected_xml
 
     def it_provides_access_to_its_cells(self, cells_fixture):
-        row, row_idx, expected_cells = cells_fixture
+        row, expected_tcs = cells_fixture
         cells = row.cells
-        row.table.row_cells.assert_called_once_with(row_idx)
-        assert cells == expected_cells
+        assert [cell._tc for cell in cells] == expected_tcs
 
     def it_provides_access_to_the_table_it_belongs_to(self, table_fixture):
         row, table_ = table_fixture
@@ -727,12 +726,10 @@ class Describe_Row(object):
     # fixtures -------------------------------------------------------
 
     @pytest.fixture
-    def cells_fixture(self, _index_, table_prop_, table_):
-        row = _Row(None, None)
-        _index_.return_value = row_idx = 6
-        expected_cells = (1, 2, 3)
-        table_.row_cells.return_value = list(expected_cells)
-        return row, row_idx, expected_cells
+    def cells_fixture(self):
+        tr = element('w:tr/(w:tc/w:tcPr/w:gridSpan{w:val=2},w:tc)')
+        row = _Row(tr, None)
+        return row, tr.tc_lst
 
     @pytest.fixture(params=[
         ('w:tr',                               None),
@@ -859,6 +856,14 @@ class Describe_Rows(object):
         for idx in range(-row_count, row_count):
             row = rows[idx]
             assert isinstance(row, _Row)
+
+    def it_makes_only_the_row_it_is_asked_for(self, request):
+        tbl = _tbl_bldr(rows=3, cols=2).element
+        rows = _Rows(tbl, None)
+        _Row_ = class_mock(request, 'docx.table._Row')
+        row = rows[1]
+        _Row_.assert_called_once_with(tbl.tr_lst[1], rows)
+        assert row is _Row_.return_value
 
     def it_provides_sliced_access_to_rows(self, slice_fixture):
         rows, start, end, expected_count = slice_fixture

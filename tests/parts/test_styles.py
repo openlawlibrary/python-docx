@@ -32,7 +32,7 @@ class DescribeStylesPart(object):
         assert styles_part.partname == '/word/styles.xml'
         assert styles_part.content_type == CT.WML_STYLES
         assert styles_part.package is package
-        assert len(styles_part.element) == 6
+        assert len(styles_part.element) == 12
 
     # fixtures -------------------------------------------------------
 

@@ -20,8 +20,23 @@ class CT_Document(BaseOxmlElement):
         """
         Return a list containing a reference to each ``<w:sectPr>`` element
         in the document, in the order encountered.
+
+        A ``w:sectPr`` that a tracked change keeps in ``w:sectPrChange``
+        holds the old properties of its section, so it is left out.
         """
-        return self.xpath('.//w:sectPr')
+        xpath = './/w:pPr/w:sectPr | ./w:body/w:sectPr'
+        return self.xpath(xpath)
+
+    @property
+    def last_sectPr(self):
+        """
+        The `w:sectPr` of the last section. It is the last child of the body,
+        except in a document that ends another way, so look there first.
+        """
+        last = next(self.body.iterchildren(reversed=True), None)
+        if last is not None and last.tag == qn('w:sectPr'):
+            return last
+        return self.sectPr_lst[-1]
 
 
 class CT_Body(BaseOxmlElement):
@@ -57,6 +72,24 @@ class CT_Body(BaseOxmlElement):
             sentinel_sectPr.remove(hdrftr_ref)
         # ---the sentinel `w:sectPr` now controls the new last section---
         return sentinel_sectPr
+
+    def insert_element_before(self, elm, *tagnames):
+        """
+        Override of the `BaseOxmlElement` method, which the generated
+        `_insert_p()`, `_insert_tbl()` etc. call. Most elements go before the
+        `w:sectPr` at the end of the body, so look for it from the end, not
+        past all the content.
+        """
+        sectPr = None
+        if tagnames == ('w:sectPr',):
+            for child in self.iterchildren(reversed=True):
+                if child.tag != qn('w:sectPr'):
+                    break
+                sectPr = child
+        if sectPr is None:
+            return super(CT_Body, self).insert_element_before(elm, *tagnames)
+        sectPr.addprevious(elm)
+        return elm
 
     def clear_content(self):
         """

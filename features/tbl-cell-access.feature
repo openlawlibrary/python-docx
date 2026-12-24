@@ -10,9 +10,9 @@ Feature: Access table cells
     Examples: Reported row cell contents
       | span-state         | expected-text     |
       | only uniform cells | 1 2 3 4 5 6 7 8 9 |
-      | a horizontal span  | 1 2 3 4 4 6 7 8 9 |
-      | a vertical span    | 1 2 3 4 5 6 7 5 9 |
-      | a combined span    | 1 2 3 4 4 6 4 4 9 |
+      | a horizontal span  | 1 2 3 4 6 7 8 9   |
+      | a vertical span    | 1 2 3 4 5 6 7 - 9 |
+      | a combined span    | 1 2 3 4 6 - 9     |
 
 
   Scenario Outline: Access cell sequence of a column

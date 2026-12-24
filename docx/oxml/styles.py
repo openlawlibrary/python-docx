@@ -5,6 +5,7 @@ Custom element classes related to the styles part
 """
 
 from ..enum.style import WD_STYLE_TYPE
+from .ns import qn
 from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String
 from .xmlchemy import (
     BaseOxmlElement, OptionalAttribute, RequiredAttribute, ZeroOrMore,
@@ -106,6 +107,10 @@ class CT_LsdException(BaseOxmlElement):
         setattr(self, attr_name, value)
 
 
+#: A cache that has not been read yet, where None is a value.
+_NOT_READ = object()
+
+
 class CT_Style(BaseOxmlElement):
     """
     A ``<w:style>`` element, representing a style definition
@@ -133,6 +138,27 @@ class CT_Style(BaseOxmlElement):
     styleId = OptionalAttribute('w:styleId', ST_String)
     default = OptionalAttribute('w:default', ST_OnOff)
     customStyle = OptionalAttribute('w:customStyle', ST_OnOff)
+
+    @property
+    def numId(self):
+        """
+        The numId of the ``w:numPr`` of this style, or None if it has none.
+        It is cached, and any change in this element invalidates the cache.
+        """
+        numId = self._numId
+        if numId is _NOT_READ:
+            try:
+                numId = self.pPr.numPr.numId.val
+            except AttributeError:
+                numId = None
+            self._numId = numId
+        return numId
+
+    #: The cached numId, or _NOT_READ (see numId).
+    _numId = _NOT_READ
+
+    def _invalidate_caches(self):
+        self._numId = _NOT_READ
 
     @property
     def basedOn_val(self):
@@ -297,6 +323,48 @@ class CT_Styles(BaseOxmlElement):
     style = ZeroOrMore('w:style', successors=())
     del _tag_seq
 
+    _styles_by_id = None
+    #: False when a change has made `_styles_by_id` stale.
+    _styles_by_id_current = False
+
+    #: The cached dict of the first style of each name, or None.
+    _styles_by_name = None
+
+    #: The cached default style of each type, or None.
+    _defaults = None
+
+    #: The count of the changes in this element, so that a cache held
+    #: outside it can tell that a change made it stale (see
+    #: Paragraph.style). The document part holds this element, which keeps
+    #: the count.
+    changes = 0
+
+    def _invalidate_caches(self):
+        self._styles_by_id_current = False
+        self._styles_by_name = None
+        self._defaults = None
+        self.changes += 1
+
+    def styles_by_id(self):
+        """
+        Return a dict of each `w:style` child by its `w:styleId`. Of two
+        styles that have the same id, it has the first, as `get_by_id` finds.
+
+        It is the same dict each time, for as long as this element lives.
+        Any change in this element invalidates it, and the next call brings
+        it up to date. Code that holds the dict sees the change only after
+        that call.
+        """
+        styles_by_id = self._styles_by_id
+        if styles_by_id is None:
+            styles_by_id = self._styles_by_id = {}
+        if not self._styles_by_id_current:
+            styles_by_id.clear()
+            for style in self.style_lst:
+                styles_by_id.setdefault(style.styleId, style)
+            self._styles_by_id_current = True
+        return styles_by_id
+
     def add_style_of_type(self, name, style_type, builtin):
         """
         Return a newly added `w:style` element having *name* and
@@ -313,15 +381,17 @@ class CT_Styles(BaseOxmlElement):
     def default_for(self, style_type):
         """
         Return `w:style[@w:type="*{style_type}*][-1]` or |None| if not found.
+        The default of each type is cached, and any change in this element
+        invalidates the cache.
         """
-        default_styles_for_type = [
-            s for s in self._iter_styles()
-            if s.type == style_type and s.default
-        ]
-        if not default_styles_for_type:
-            return None
-        # spec calls for last default in document order
-        return default_styles_for_type[-1]
+        defaults = self._defaults
+        if defaults is None:
+            defaults = self._defaults = {}
+            for style in self._iter_styles():
+                if style.default:
+                    # spec calls for last default in document order
+                    defaults[style.type] = style
+        return defaults.get(style_type)
 
     def get_by_id(self, styleId):
         """
@@ -336,14 +406,18 @@ class CT_Styles(BaseOxmlElement):
 
     def get_by_name(self, name):
         """
-        Return the ``<w:style>`` child element having ``<w:name>`` child
-        element with value *name*, or |None| if not found.
+        Return the first ``<w:style>`` child element having ``<w:name>``
+        child element with value *name*, or |None| if not found. The styles
+        are cached by name, and any change in this element invalidates the
+        cache.
         """
-        xpath = 'w:style[w:name/@w:val=$name]'
-        try:
-            return self.xpath(xpath, name=name)[0]
-        except IndexError:
-            return None
+        styles_by_name = self._styles_by_name
+        if styles_by_name is None:
+            styles_by_name = self._styles_by_name = {}
+            for style_name in self.xpath('w:style/w:name[@w:val]'):
+                styles_by_name.setdefault(
+                    style_name.get(qn('w:val')), style_name.getparent())
+        return styles_by_name.get(name)
 
     def _iter_styles(self):
         """

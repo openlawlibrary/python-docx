@@ -155,7 +155,7 @@ def then_the_paragraph_has_the_style_I_set(context):
 
 @then('the paragraph has the text I set')
 def then_the_paragraph_has_the_text_I_set(context):
-    assert context.paragraph.text == 'bar\tfoo\n'
+    assert context.paragraph.text == 'bar\tfoo\r'
 
 
 @then('the style of the second paragraph matches the style I set')

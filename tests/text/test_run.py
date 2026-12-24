@@ -105,6 +105,15 @@ class DescribeRun(object):
         run, expected_text = text_get_fixture
         assert run.text == expected_text
 
+    def it_leaves_out_the_hidden_part_of_a_field_when_read_alone(self):
+        p = element(
+            'w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:t"code",'
+            'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"result",'
+            'w:r/w:fldChar{w:fldCharType=end})'
+        )
+        texts = [Run(r, None).text for r in p.xpath('./w:r')]
+        assert texts == ['', '', '', 'result', '']
+
     def it_can_replace_the_text_it_contains(self, text_set_fixture):
         run, text, expected_xml = text_set_fixture
         run.text = text
@@ -252,7 +261,7 @@ class DescribeRun(object):
     @pytest.fixture(params=[
         ('w:r', ''),
         ('w:r/w:t"foobar"', 'foobar'),
-        ('w:r/(w:t"abc", w:tab, w:t"def", w:cr)', 'abc\tdef\n'),
+        ('w:r/(w:t"abc", w:tab, w:t"def", w:cr)', 'abc\tdef\r'),
         ('w:r/(w:br{w:type=page}, w:t"abc", w:t"def", w:tab)', '\nabcdef\t'),
     ])
     def text_get_fixture(self, request):
@@ -264,7 +273,7 @@ class DescribeRun(object):
         ('abc  def', 'w:r/w:t"abc  def"'),
         ('abc\tdef', 'w:r/(w:t"abc", w:tab, w:t"def")'),
         ('abc\ndef', 'w:r/(w:t"abc", w:br,  w:t"def")'),
-        ('abc\rdef', 'w:r/(w:t"abc", w:br,  w:t"def")'),
+        ('abc\rdef', 'w:r/(w:t"abc", w:cr,  w:t"def")'),
     ])
     def text_set_fixture(self, request):
         new_text, expected_cxml = request.param

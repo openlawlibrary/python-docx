@@ -9,10 +9,10 @@ Feature: Merge table cells
       Then the row cells text is <expected-text>
 
     Examples: Reported row cell contents
-      | origin | other | expected-text                             |
-      |    1   |   2   | 1\2 1\2 3 4 5 6 7 8 9                     |
-      |    2   |   5   | 1 2\5 3 4 2\5 6 7 8 9                     |
-      |    5   |   9   | 1 2 3 4 5\6\8\9 5\6\8\9 7 5\6\8\9 5\6\8\9 |
+      | origin | other | expected-text           |
+      |    1   |   2   | 1\2 3 4 5 6 7 8 9       |
+      |    2   |   5   | 1 2\5 3 4 - 6 7 8 9     |
+      |    5   |   9   | 1 2 3 4 5\6\8\9 7 -     |
 
 
   Scenario Outline: Merge horizontal span with other cell
@@ -21,10 +21,10 @@ Feature: Merge table cells
       Then the row cells text is <expected-text>
 
     Examples: Reported row cell contents
-      | origin | other | expected-text                     |
-      |    4   |   8   | 1 2 3 4\7\8 4\7\8 6 4\7\8 4\7\8 9 |
-      |    4   |   6   | 1 2 3 4\6 4\6 4\6 7 8 9           |
-      |    2   |   4   | 1\2\4 1\2\4 3 1\2\4 1\2\4 6 7 8 9 |
+      | origin | other | expected-text       |
+      |    4   |   8   | 1 2 3 4\7\8 6 - 9   |
+      |    4   |   6   | 1 2 3 4\6 7 8 9     |
+      |    2   |   4   | 1\2\4 3 - 6 7 8 9   |
 
 
   Scenario Outline: Merge vertical span with other cell
@@ -33,10 +33,10 @@ Feature: Merge table cells
       Then the row cells text is <expected-text>
 
     Examples: Reported row cell contents
-      | origin | other | expected-text                     |
-      |    5   |   9   | 1 2 3 4 5\6\9 5\6\9 7 5\6\9 5\6\9 |
-      |    2   |   5   | 1 2\5 3 4 2\5 6 7 2\5 9           |
-      |    7   |   5   | 1 2 3 4\5\7 4\5\7 6 4\5\7 4\5\7 9 |
+      | origin | other | expected-text       |
+      |    5   |   9   | 1 2 3 4 5\6\9 7 -   |
+      |    2   |   5   | 1 2\5 3 4 - 6 7 - 9 |
+      |    7   |   5   | 1 2 3 4\5\7 6 - 9   |
 
 
   Scenario Outline: Horizontal span adds cell widths

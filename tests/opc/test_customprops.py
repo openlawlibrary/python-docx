@@ -13,6 +13,7 @@ import pytest
 from datetime import datetime
 
 from docx.opc.customprops import CustomProperties
+from docx.opc.parts.customprops import ct_parse_xml
 from docx.oxml.customprops import CT_CustomProperties
 from docx.oxml import parse_xml
 from lxml import etree
@@ -69,7 +70,7 @@ class DescribeCustomProperties(object):
 
     @pytest.fixture
     def custom_properties_blank(self):
-        element = parse_xml(
+        element = ct_parse_xml(
             '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
             'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
             '</Properties>\n'

@@ -148,7 +148,7 @@ def when_I_add_text_to_the_run(context):
 
 @when('I assign mixed text to the text property')
 def when_I_assign_mixed_text_to_the_text_property(context):
-    context.run.text = 'abc\tdef\nghi\rjkl'
+    context.run.text = 'abc\tdef\rghi\njkl'
 
 
 @when('I assign {value_str} to its {bool_prop_name} property')
@@ -298,6 +298,6 @@ def then_the_tab_appears_at_the_end_of_the_run(context):
 
 @then('the text of the run represents the textual run content')
 def then_the_text_of_the_run_represents_the_textual_run_content(context):
-    assert context.run.text == 'abc\tdef\nghi\njkl', (
+    assert context.run.text == 'abc\tdef\rghi\njkl', (
         'got \'%s\'' % context.run.text
     )
