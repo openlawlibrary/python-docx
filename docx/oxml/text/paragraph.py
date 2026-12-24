@@ -24,6 +24,12 @@ class CT_P(BaseOxmlElement):
     bookmarkEnd = ZeroOrMore('w:bookmarkEnd')
     hyperlink = ZeroOrMore('w:hyperlink')
 
+    #: The cached text of the runs, or None (see ``Paragraph.run_text``).
+    _run_text = None
+
+    def _invalidate_caches(self):
+        self._run_text = None
+
     def _insert_pPr(self, pPr):
         self.insert(0, pPr)
         return pPr

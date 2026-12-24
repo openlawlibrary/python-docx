@@ -72,6 +72,14 @@ def OxmlElement(nsptag_str, attrs=None, nsdecls=None):
 # custom element class mappings
 # ===========================================================================
 
+from .xmlchemy import ChangeTrackingElement  # noqa: E402
+
+# A change in an element with no class of its own must still invalidate
+# the caches of the elements that hold it.
+element_class_lookup.set_fallback(
+    etree.ElementDefaultClassLookup(element=ChangeTrackingElement)
+)
+
 from .shared import CT_DecimalNumber, CT_OnOff, CT_String  # noqa
 register_element_cls("w:evenAndOddHeaders", CT_OnOff)
 register_element_cls("w:titlePg", CT_OnOff)

@@ -16,17 +16,13 @@ from ..enum.style import WD_STYLE_TYPE
 from .parfmt import ParagraphFormat
 from .run import Run
 from .hyperlink import Hyperlink
-from ..shared import Parented, Length, find_containing_document, is_valid_url, lazyproperty, Inches, Pt, cache, bust_cache
+from ..shared import Parented, Length, find_containing_document, is_valid_url, lazyproperty, Inches, Pt, cache
 from ..oxml.ns import nsmap, qn
 from ..oxml.text.hyperlink import CT_Hyperlink
 from docx.bookmark import BookmarkParent
 from docx.parts.image import ImagePart
 
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
-
-# Decorator for all text changing functions used to invalidate text cache.
-text_changing = bust_cache(('text', 'run_text'))
-
 
 class Paragraph(Parented, BookmarkParent):
     """
@@ -37,6 +33,7 @@ class Paragraph(Parented, BookmarkParent):
         super(Paragraph, self).__init__(parent)
         self._p = self._element = p
         self._number = None
+        self._number_read = False
         self._cache = {}
         self._lvl_from_para_props = None
         self._lvl_from_style_props = None
@@ -143,7 +140,6 @@ class Paragraph(Parented, BookmarkParent):
             reference = rId
         return Hyperlink(self._p.add_hyperlink(text, reference), self)
 
-    @text_changing
     def add_run(self, text=None, style=None):
         """
         Append a run to this paragraph containing *text* and having character
@@ -246,7 +242,6 @@ class Paragraph(Parented, BookmarkParent):
     def alignment(self, value):
         self._p.alignment = value
 
-    @text_changing
     def clear(self):
         """
         Return this same paragraph after removing all its content.
@@ -402,7 +397,6 @@ class Paragraph(Parented, BookmarkParent):
             # a part with no numbering has no count to forget
             pass
 
-    @text_changing
     def remove_text(self, start=0, end=-1):
         """Removes part of text retaining runs and styling."""
 
@@ -469,20 +463,21 @@ class Paragraph(Parented, BookmarkParent):
         keeps the number that it read: get the paragraphs again to read the
         new numbers.
         """
-        if self._number is None:
+        if not self._number_read:
             try:
                 self._number = self._p.number(self.part.numbering_part._element,
                                               self.part.cached_styles)
-                return self._number
             except (AttributeError, NotImplementedError):
-                return None
-        else:
-            return self._number
+                # a part with no numbering, or no part
+                self._number = None
+            self._number_read = True
+        return self._number
 
     @number.setter
-    @text_changing
     def number(self, new_number):
         self._number = new_number
+        # None means read it again
+        self._number_read = new_number is not None
 
     @property
     def lvl_from_para_props(self):
@@ -574,8 +569,17 @@ class Paragraph(Parented, BookmarkParent):
         )
         self._p.style = style_id
         self._cache = {}
+        self._read_no_number_again()
         self._forget_list_items()
 
+    def _read_no_number_again(self):
+        """
+        Read the number again if this paragraph had none. A number that was
+        read or set stays, as the docstring of ``number`` says.
+        """
+        if self._number is None:
+            self._number_read = False
+
     def set_li_lvl(self, styles, prev, ilvl):
         """
         Sets list indentation level for this paragraph. If ``prev`` is not specified
@@ -586,15 +590,20 @@ class Paragraph(Parented, BookmarkParent):
         _ilvl = 0 if ilvl is None else ilvl
         self._p.set_li_lvl(self.part.numbering_part._element,
                            self.part.cached_styles, prev_el, _ilvl)
+        self._read_no_number_again()
 
     @property
-    @cache
     def run_text(self):
-        runs = self.runs
-        if runs:
-            return ''.join(r.text for r in runs)
-        else:
-            return ''
+        """
+        The text of the runs, without the number. The ``<w:p>`` element
+        caches it for every |Paragraph| object of the element, and any change
+        in the element invalidates the cache.
+        """
+        p = self._p
+        run_text = p._run_text
+        if run_text is None:
+            run_text = p._run_text = ''.join(r.text for r in self.runs)
+        return run_text
 
     def set_li_lvl(self, styles, prev, ilvl):
         """
@@ -606,9 +615,9 @@ class Paragraph(Parented, BookmarkParent):
         _ilvl = 0 if ilvl is None else ilvl
         self._p.set_li_lvl(self.part.numbering_part._element,
                            self.part.cached_styles, prev_el, _ilvl)
+        self._read_no_number_again()
 
     @property
-    @cache
     def text(self):
         """
         String formed by concatenating the text of each run in the paragraph.
@@ -626,12 +635,10 @@ class Paragraph(Parented, BookmarkParent):
         return (para_num if para_num is not None else '') + self.run_text
 
     @text.setter
-    @text_changing
     def text(self, text):
         self.clear()
         self.add_run(text)
 
-    @text_changing
     def replace_char(self, oldch, newch):
         """
         Replaces all occurences of oldch character with newch.
@@ -640,7 +647,6 @@ class Paragraph(Parented, BookmarkParent):
             run.text = run.text.replace(oldch, newch)
         return self
 
-    @text_changing
     def replace_chars(self, *replacement_pairs):
         """
         *replacement_pairs is tuples of (oldch, newch)
@@ -654,7 +660,6 @@ class Paragraph(Parented, BookmarkParent):
             run.text = new_text
         return self
 
-    @text_changing
     def insert_text(self, position, new_text):
         """
         Inserts text at a given position.
@@ -670,7 +675,6 @@ class Paragraph(Parented, BookmarkParent):
                 break
         return self
 
-    @text_changing
     def replace_text(self, old_text, new_text):
         """
         Replace all occurences of old_text with new_text. Keep runs formatting.
@@ -691,7 +695,6 @@ class Paragraph(Parented, BookmarkParent):
                 .insert_text(old_start, new_text)
         return self
 
-    @text_changing
     def lstrip(self, chars=None):
         """
         Left strip paragraph text.
@@ -705,7 +708,6 @@ class Paragraph(Parented, BookmarkParent):
                 break
         return self
 
-    @text_changing
     def rstrip(self, chars=None):
         """
         Right strip paragraph text.
@@ -719,7 +721,6 @@ class Paragraph(Parented, BookmarkParent):
                 break
         return self
 
-    @text_changing
     def strip(self, chars=None):
         """
         Strips paragraph text.

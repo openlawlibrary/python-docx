@@ -7,7 +7,8 @@ Custom element classes related to text runs (CT_R).
 from ..ns import qn
 from ..simpletypes import ST_BrClear, ST_BrType, ST_FldCharType
 from ..xmlchemy import (
-    BaseOxmlElement, OptionalAttribute, ZeroOrMore, ZeroOrOne, RequiredAttribute
+    BaseOxmlElement, OptionalAttribute, ZeroOrMore, ZeroOrOne, RequiredAttribute,
+    remove_within
 )
 
 
@@ -120,12 +121,12 @@ class CT_R(BaseOxmlElement):
         Remove all child elements except the ``<w:rPr>``, ``<w:footnoteReference>``, and ``<w:endnoteReference>`` elements if present.
         """
         content_child_elms = self[1:] if self.rPr is not None else self[:]
-        for child in content_child_elms:
-            # We keep ``w:footnoteReference`` and ``w:endnoteReference`` because of the
-            # platform `replace_special_chars_preprocessor` preprocessor.
-            if child.tag == qn('w:footnoteReference') or child.tag == qn('w:endnoteReference'):
-                continue
-            self.remove(child)
+        # We keep ``w:footnoteReference`` and ``w:endnoteReference`` because of the
+        # platform `replace_special_chars_preprocessor` preprocessor.
+        kept = (qn('w:footnoteReference'), qn('w:endnoteReference'))
+        remove_within(self, [
+            child for child in content_child_elms if child.tag not in kept
+        ])
 
     @property
     def footnote_reference_ids(self):

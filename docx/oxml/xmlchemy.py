@@ -9,7 +9,10 @@ from __future__ import absolute_import
 
 from lxml import etree
 
+import copy
 import re
+
+from collections.abc import MutableMapping
 
 from docx.compat import Unicode
 from docx.oxml import OxmlElement
@@ -688,6 +691,219 @@ class ZeroOrOneChoice(_BaseChildElement):
         return '_remove_%s' % self._prop_name
 
 
+def _changed(element):
+    """
+    Invalidate the caches of *element*, and of the elements that hold it,
+    because what is in *element* changed. An element holds caches when its
+    class has an ``_invalidate_caches()`` method.
+    """
+    if element is None:
+        return
+    invalidate = getattr(element, '_invalidate_caches', None)
+    if invalidate is not None:
+        invalidate()
+    # walking all the ancestors is faster than asking lxml for some tags
+    for holder in element.iterancestors():
+        invalidate = getattr(holder, '_invalidate_caches', None)
+        if invalidate is not None:
+            invalidate()
+
+
+def _moved(elements):
+    """
+    Invalidate the caches of the elements that each of *elements* leaves.
+    """
+    for element in elements:
+        if isinstance(element, etree._Element):
+            _changed(element.getparent())
+
+
+_Element = etree._Element
+
+
+def remove_within(holder, elements):
+    """
+    Remove each of *elements* from its parent, and invalidate the caches of
+    *holder* and the elements above it once. Each of *elements* must be in *holder*, with no
+    element that keeps caches between them.
+    """
+    for element in elements:
+        _Element.remove(element.getparent(), element)
+    _changed(holder)
+
+
+class _ChangeTrackingAttrib(MutableMapping):
+    """
+    The attributes of an element, as ``element.attrib`` gives them, that
+    invalidate caches on each change, as a change to the element does.
+    ``lxml`` does not take it for its own type, so the ``attrib.update()`` of
+    a plain ``lxml`` element needs ``dict(element.attrib)``.
+    """
+
+    __slots__ = ('_element', '_attrib')
+
+    def __init__(self, element):
+        self._element = element
+        self._attrib = _Element.attrib.__get__(element)
+
+    def __getitem__(self, key):
+        return self._attrib[key]
+
+    def __iter__(self):
+        return iter(self._attrib)
+
+    def __len__(self):
+        return len(self._attrib)
+
+    def __contains__(self, key):
+        return key in self._attrib
+
+    def __repr__(self):
+        return repr(self._attrib)
+
+    def __copy__(self):
+        return copy.copy(self._attrib)
+
+    def __deepcopy__(self, memo):
+        return copy.deepcopy(self._attrib, memo)
+
+    def get(self, key, default=None):
+        return self._attrib.get(key, default)
+
+    def keys(self):
+        return self._attrib.keys()
+
+    def values(self):
+        return self._attrib.values()
+
+    def items(self):
+        return self._attrib.items()
+
+    def __setitem__(self, key, value):
+        _changed(self._element)
+        self._attrib[key] = value
+
+    def __delitem__(self, key):
+        _changed(self._element)
+        del self._attrib[key]
+
+    def pop(self, key, *default):
+        _changed(self._element)
+        return self._attrib.pop(key, *default)
+
+    def clear(self):
+        _changed(self._element)
+        self._attrib.clear()
+
+    def update(self, *args, **kwargs):
+        _changed(self._element)
+        self._attrib.update(dict(*args, **kwargs))
+
+
+def _set_text(self, value):
+    _changed(self)
+    _Element.text.__set__(self, value)
+
+
+def _set_tail(self, value):
+    _changed(self.getparent())
+    _Element.tail.__set__(self, value)
+
+
+def _set_tag(self, value):
+    _changed(self)
+    _Element.tag.__set__(self, value)
+
+
+def _set_base(self, value):
+    _changed(self)
+    _Element.base.__set__(self, value)
+
+
+class ChangeTrackingElement(etree.ElementBase):
+    """
+    An element whose changes invalidate the caches of the elements that
+    hold it.
+    The base of |BaseOxmlElement|, and the class of each element that has
+    no class of its own, which otherwise behaves as a plain ``lxml``
+    element.
+    """
+
+    # A subclass whose elements cache what is in them defines
+    # ``_invalidate_caches()``, and each change in such an element, made
+    # through the methods and properties of an element, calls it. This class
+    # must not define it, or every element would look like a cache holder.
+    # The functions of ``lxml.etree`` that change an element without its
+    # methods, such as ``SubElement()`` and ``strip_elements()``, are not
+    # used on documents. They leave stale caches, also for a new |Paragraph|
+    # of the same element, because the element holds its caches.
+
+    def append(self, element):
+        _moved((element,))
+        _changed(self)
+        _Element.append(self, element)
+
+    def extend(self, elements):
+        elements = list(elements)
+        _moved(elements)
+        _changed(self)
+        _Element.extend(self, elements)
+
+    def insert(self, index, element):
+        _moved((element,))
+        _changed(self)
+        _Element.insert(self, index, element)
+
+    def addnext(self, element):
+        _moved((element,))
+        _changed(self.getparent())
+        _Element.addnext(self, element)
+
+    def addprevious(self, element):
+        _moved((element,))
+        _changed(self.getparent())
+        _Element.addprevious(self, element)
+
+    def replace(self, old_element, new_element):
+        _moved((new_element,))
+        _changed(self)
+        _Element.replace(self, old_element, new_element)
+
+    def remove(self, element):
+        _changed(self)
+        _Element.remove(self, element)
+
+    def clear(self, *args, **kwargs):
+        _changed(self)
+        _Element.clear(self, *args, **kwargs)
+
+    def set(self, key, value):
+        _changed(self)
+        _Element.set(self, key, value)
+
+    def __setitem__(self, index, value):
+        if isinstance(index, slice):
+            value = list(value)
+            _moved(value)
+        else:
+            _moved((value,))
+        _changed(self)
+        _Element.__setitem__(self, index, value)
+
+    def __delitem__(self, index):
+        _changed(self)
+        _Element.__delitem__(self, index)
+
+    text = property(_Element.text.__get__, _set_text)
+    tail = property(_Element.tail.__get__, _set_tail)
+    tag = property(_Element.tag.__get__, _set_tag)
+    base = property(_Element.base.__get__, _set_base)
+
+    @property
+    def attrib(self):
+        return _ChangeTrackingAttrib(self)
+
+
 class _OxmlElementBase(etree.ElementBase):
     """
     Effective base class for all custom element classes, to add standardized
@@ -759,5 +975,6 @@ class _OxmlElementBase(etree.ElementBase):
 
 
 BaseOxmlElement = MetaOxmlElement(
-    'BaseOxmlElement', (etree.ElementBase,), dict(_OxmlElementBase.__dict__)
+    'BaseOxmlElement', (ChangeTrackingElement,),
+    dict(_OxmlElementBase.__dict__)
 )
