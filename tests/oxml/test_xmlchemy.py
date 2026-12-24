@@ -17,6 +17,7 @@ from lxml import etree
 import docx
 
 from docx.compat import Unicode
+from docx.enum.section import WD_HEADER_FOOTER
 from docx.oxml import OxmlElement, parse_xml, register_element_cls
 from docx.oxml.exceptions import InvalidXmlError
 from docx.oxml.ns import nsdecls, qn
@@ -24,10 +25,11 @@ from docx.oxml.simpletypes import BaseIntType
 from docx.oxml.xmlchemy import (
     BaseOxmlElement, Choice, serialize_for_reading, OneOrMore, OneAndOnlyOne,
     OptionalAttribute, RequiredAttribute, ZeroOrMore, ZeroOrOne,
-    ZeroOrOneChoice, XmlString
+    ZeroOrOneChoice, XmlString, xpath_cache
 )
 
 from ..unitdata import BaseBuilder
+from ..unitutil.cxml import element
 from .unitdata.text import a_b, a_u, an_i, an_rPr
 
 
@@ -134,6 +136,40 @@ class DescribeBaseOxmlElement(object):
             else:
                 raise NotImplementedError("got '%s'" % char)
         return rPr_bldr
+
+
+class DescribeXpathCache(object):
+
+    def it_keeps_one_query_for_a_lookup_however_many_values_it_looks_up(
+            self, lookup_fixture):
+        look_up, values = lookup_fixture
+        look_up(values[0])
+        queries = set(xpath_cache)
+        for value in values[1:]:
+            look_up(value)
+        assert set(xpath_cache) == queries
+
+    # fixtures -------------------------------------------------------
+
+    @pytest.fixture(params=[
+        ('w:styles', 'get_by_id', ['A', 'B', 'C']),
+        ('w:styles', 'get_by_name', ['A', 'B', 'C']),
+        ('w:latentStyles', 'get_by_name', ['A', 'B', 'C']),
+        ('w:footnotes', 'get_by_id', [1, 2, 3]),
+        ('w:endnotes', 'get_by_id', [1, 2, 3]),
+        ('w:numbering/(w:num{w:numId=1},w:num{w:numId=2},w:num{w:numId=3})',
+         'num_having_numId', [1, 2, 3]),
+        ('w:sectPr', 'get_headerReference', [
+            WD_HEADER_FOOTER.PRIMARY, WD_HEADER_FOOTER.FIRST_PAGE,
+            WD_HEADER_FOOTER.EVEN_PAGE]),
+        ('w:sectPr', 'get_footerReference', [
+            WD_HEADER_FOOTER.PRIMARY, WD_HEADER_FOOTER.FIRST_PAGE,
+            WD_HEADER_FOOTER.EVEN_PAGE]),
+    ])
+    def lookup_fixture(self, request):
+        parent_cxml, method_name, values = request.param
+        parent = element(parent_cxml)
+        return getattr(parent, method_name), values
 
 
 class DescribeChangeTrackingElement(object):

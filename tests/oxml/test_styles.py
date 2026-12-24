@@ -50,6 +50,16 @@ class DescribeCT_Styles(object):
         assert styles.xml == expected_xml
         assert style is styles[-1]
 
+    def it_finds_a_style_whose_id_has_both_kinds_of_quote(self):
+        styles = element('w:styles/(w:style,w:style)')
+        styles[1].set(qn('w:styleId'), 'a"b\'c')
+        assert styles.get_by_id('a"b\'c') is styles[1]
+
+    def it_finds_a_style_whose_name_has_both_kinds_of_quote(self):
+        styles = element('w:styles/(w:style/w:name,w:style/w:name)')
+        styles[1][0].set(qn('w:val'), 'a"b\'c')
+        assert styles.get_by_name('a"b\'c') is styles[1]
+
     def it_is_freed_with_its_caches_once_nothing_holds_it(self):
         styles = _styles_with_caches()
         refs = [weakref.ref(e) for e in styles.iter()]
