@@ -276,10 +276,10 @@ class CT_P(BaseOxmlElement):
 
         def get_el(elem):
             # The part of a field from `begin` to `separate`, or to `end` when
-            # it has no `separate`, is hidden. `depth` counts the fields whose
-            # hidden part we are in.
-            depth = 0
-            hasSeparate = False
+            # it has no `separate`, is hidden. `hidden_fields` says for each
+            # open field whether we are in its hidden part, innermost last. It
+            # has no item for a field that starts in an earlier paragraph.
+            hidden_fields = []
             for child in children(elem):
                 tag = child.tag
                 if tag == _R:
@@ -289,17 +289,12 @@ class CT_P(BaseOxmlElement):
                         if child_r.tag == _FLDCHAR:
                             t = child_r.get(_FLDCHARTYPE)
                             if t == 'begin':
-                                depth += 1
-                            elif t == 'separate':
-                                depth -= 1
-                                # the text from `separate` to `end` is shown,
-                                # so the next `end` closes no hidden part
-                                hasSeparate = True
-                            elif hasSeparate is False:
-                                depth -= 1
-                            else:
-                                hasSeparate = False
-                        elif depth != 0:
+                                hidden_fields.append(True)
+                            elif hidden_fields and t == 'separate':
+                                hidden_fields[-1] = False
+                            elif hidden_fields:
+                                hidden_fields.pop()
+                        elif True in hidden_fields:
                             hidden.append(child_r)
                         else:
                             visible = True

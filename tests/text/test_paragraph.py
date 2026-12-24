@@ -333,6 +333,12 @@ class DescribeParagraph(object):
         paragraph, expected_text = field_text_fixture
         assert paragraph.text == expected_text
 
+    def it_keeps_the_text_after_a_field_when_edited(self, field_text_fixture):
+        paragraph, expected_text = field_text_fixture
+        paragraph.insert_text(0, '>')
+        assert paragraph.text == '>' + expected_text
+        assert paragraph._p.xpath('string(.)') == '>' + expected_text
+
     def it_leaves_its_fields_in_place_when_its_text_is_read(self):
         paragraph = Paragraph(element(PAGE_FIELD), None)
         paragraph.text
@@ -675,6 +681,23 @@ class DescribeParagraph(object):
          'w:r/w:fldChar{w:fldCharType=end},'
          'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"outer",'
          'w:r/w:fldChar{w:fldCharType=end})', 'outer'),
+        # text after a field with another field in its result
+        ('w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" LINK ",'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"page ",'
+         'w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" PAGE ",'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"4",'
+         'w:r/w:fldChar{w:fldCharType=end},'
+         'w:r/w:fldChar{w:fldCharType=end},w:r/w:t" after")',
+         'page 4 after'),
+        # a field with no result in the result of another field
+        ('w:p/(w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" LINK ",'
+         'w:r/w:fldChar{w:fldCharType=separate},w:r/w:t"a",'
+         'w:r/w:fldChar{w:fldCharType=begin},w:r/w:instrText" XE ",'
+         'w:r/w:fldChar{w:fldCharType=end},w:r/w:t"b",'
+         'w:r/w:fldChar{w:fldCharType=end})', 'ab'),
+        # the end of a field that starts in an earlier paragraph
+        ('w:p/(w:r/w:fldChar{w:fldCharType=end},w:r/w:t"Chapter 1")',
+         'Chapter 1'),
     ])
     def field_text_fixture(self, request):
         p_cxml, expected_text = request.param
