@@ -8,6 +8,7 @@ from __future__ import (
     absolute_import, division, print_function, unicode_literals
 )
 
+
 import pytest
 
 from docx.opc.extendedprops import ExtendedProperties
@@ -42,6 +43,14 @@ class DescribeExtendedProperties(object):
         with pytest.raises(ValueError):
             extended_properties_empty.total_time = 'not an int'
 
+    @pytest.mark.parametrize('text', [
+        '-1', 'many', '',
+    ])
+    def it_reads_an_invalid_number_as_0(self, text):
+        extended_properties = ExtendedProperties(parse_xml(
+            self.properties('Pages', text)))
+        assert extended_properties.pages == 0
+
     # fixtures -------------------------------------------------------
 
     @pytest.fixture(params=[
@@ -51,6 +60,8 @@ class DescribeExtendedProperties(object):
         ('characters', 5000),
         ('lines', 50),
         ('paragraphs', 10),
+        ('characters_with_spaces', 5990),
+        ('doc_security', 2),
     ])
     def int_prop_get_fixture(self, request, extended_properties):
         prop_name, expected_value = request.param
@@ -60,6 +71,11 @@ class DescribeExtendedProperties(object):
         ('total_time', 'TotalTime', 60),
         ('pages', 'Pages', 10),
         ('words', 'Words', 500),
+        ('characters', 'Characters', 1),
+        ('lines', 'Lines', 20),
+        ('paragraphs', 'Paragraphs', 7),
+        ('characters_with_spaces', 'CharactersWithSpaces', 0),
+        ('doc_security', 'DocSecurity', 2),
     ])
     def int_prop_set_fixture(self, request):
         prop_name, tagname, value = request.param
@@ -74,6 +90,7 @@ class DescribeExtendedProperties(object):
         ('company', 'Acme Corp'),
         ('application', 'Microsoft Word'),
         ('app_version', '16.0'),
+        ('hyperlink_base', 'http://example.com/'),
     ])
     def text_prop_get_fixture(self, request, extended_properties):
         prop_name, expected_value = request.param
@@ -85,6 +102,7 @@ class DescribeExtendedProperties(object):
         ('company', 'Company', 'New Corp'),
         ('application', 'Application', 'python-docx'),
         ('app_version', 'AppVersion', '1.0.0'),
+        ('hyperlink_base', 'HyperlinkBase', 'http://example.com/a/'),
     ])
     def text_prop_set_fixture(self, request):
         prop_name, tagname, value = request.param
@@ -129,7 +147,10 @@ class DescribeExtendedProperties(object):
             b'  <Paragraphs>10</Paragraphs>\n'
             b'  <Manager>John Doe</Manager>\n'
             b'  <Company>Acme Corp</Company>\n'
+            b'  <CharactersWithSpaces>5990</CharactersWithSpaces>\n'
+            b'  <HyperlinkBase>http://example.com/</HyperlinkBase>\n'
             b'  <AppVersion>16.0</AppVersion>\n'
+            b'  <DocSecurity>2</DocSecurity>\n'
             b'</Properties>\n'
         )
         return ExtendedProperties(element)

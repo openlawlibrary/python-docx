@@ -8,15 +8,14 @@ from __future__ import (
     absolute_import, division, print_function, unicode_literals
 )
 
+
 import pytest
 
-from datetime import datetime
 
 from docx.opc.customprops import CustomProperties
 from docx.opc.parts.customprops import ct_parse_xml
-from docx.oxml.customprops import CT_CustomProperties
 from docx.oxml import parse_xml
-from lxml import etree
+
 
 class DescribeCustomProperties(object):
 
@@ -25,8 +24,26 @@ class DescribeCustomProperties(object):
         actual_value = custom_properties[prop_name]
         assert actual_value == exp_value
 
-    def it_can_change_existing_prop_values(self):
-        pass
+    @pytest.mark.parametrize('name, value, expected_text', [
+        ('CustomPropString', 'other', 'other'),
+        ('CustomPropBool',   False,   '0'),
+        ('CustomPropBool',   True,    '1'),
+        ('CustomPropInt',    777,     '777'),
+    ])
+    def it_can_change_existing_prop_values(
+            self, custom_properties_default, name, value, expected_text):
+        custom_properties = custom_properties_default
+        custom_properties[name] = value
+        assert custom_properties[name] == value
+        assert custom_properties.lookup(name)[0].text == expected_text
+        assert len(custom_properties) == 3
+
+    def it_gives_each_new_property_the_next_id(
+            self, custom_properties_default):
+        custom_properties_default['A'] = 'a'
+        custom_properties_default['B'] = 'b'
+        ids = [prop.get('pid') for prop in custom_properties_default._element]
+        assert ids == ['2', '3', '4', '5', '6']
 
     def it_can_set_new_prop_values(self, prop_set_fixture):
         custom_properties, prop_name, value, exp_xml = prop_set_fixture
