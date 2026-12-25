@@ -10,8 +10,6 @@ from __future__ import (
 
 import copy
 import math
-import os
-import pathlib
 from itertools import takewhile
 from ..enum.style import WD_STYLE_TYPE
 from .parfmt import ParagraphFormat
@@ -24,7 +22,6 @@ from ..oxml.shared import (
 from ..oxml.text.hyperlink import CT_Hyperlink
 from ..oxml.text.paragraph import IN_FIELD
 from docx.bookmark import BookmarkParent
-from docx.parts.image import ImagePart
 
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 
@@ -1015,7 +1012,9 @@ class Paragraph(Parented, BookmarkParent):
     @lazyproperty
     def image_parts(self):
         """
-        Return all image parts related to this paragraph.
+        Return the image parts of the pictures in this paragraph. Raise
+        ``NotImplementedError`` for a picture that is only linked: its file
+        is outside the document and is never opened.
         """
         doc = find_containing_document(self)
         drawings = []
@@ -1033,24 +1032,12 @@ class Paragraph(Parented, BookmarkParent):
             inlines.extend(drawing.iterchildren())
 
         for b in blips:
-            if b.link:
-                rel = doc.part.rels[b.link]
-                target_ref = pathlib.Path(rel.target_ref)
-                doc_path = pathlib.Path(doc.part.package.path)
-                os.chdir(doc_path.parents[0])
-                rel_path = ''
-
-                for path_part in reversed(target_ref.parts):
-                    rel_path = pathlib.Path(path_part, rel_path)
-                    try:
-                        with open(rel_path, 'rb') as img:
-                            img_type = f'image/{target_ref.suffix.strip(".")}'
-                            parts.append(ImagePart(None, img_type, img.read()))
-                            break
-                    except FileNotFoundError:
-                        pass
-            elif b.embed:
+            if b.embed:
                 parts.append(doc.part.related_parts[b.embed])
+            elif b.link:
+                raise NotImplementedError(
+                    'a picture is linked to a file outside the document; '
+                    'embed it in the document')
 
         for idx, part in enumerate(parts):
             if hasattr(inlines[idx], 'docPr'):
