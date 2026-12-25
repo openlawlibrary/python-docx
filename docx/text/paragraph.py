@@ -12,6 +12,7 @@ import copy
 import math
 from itertools import takewhile
 from ..enum.style import WD_STYLE_TYPE
+from ..enum.text import WD_TAB_ALIGNMENT
 from .parfmt import ParagraphFormat
 from .run import Run
 from .hyperlink import Hyperlink
@@ -405,18 +406,16 @@ class Paragraph(Parented, BookmarkParent):
         ``set_li_lvl`` and a change of ``style`` tell it to count again. A
         direct change of the XML does not, for example the removal of a table
         with ``getparent().remove()``. After such a change, call
-        ``part.numbering_part._element.forget_list_items()``, or this property
+        ``part.numbering_element.forget_list_items()``, or this property
         can give the number from before the change. A |Paragraph| object also
         keeps the number that it read: get the paragraphs again to read the
         new numbers.
         """
         if not self._number_read:
-            try:
-                self._number = self._p.number(self.part.numbering_part._element,
-                                              self.part.cached_styles)
-            except (AttributeError, NotImplementedError):
-                # a part with no numbering, or no part
-                self._number = None
+            numbering, styles = self._numbering_and_styles
+            self._number = (
+                self._p.number(numbering, styles)
+                if numbering is not None else None)
             self._number_read = True
         return self._number
 
@@ -432,12 +431,10 @@ class Paragraph(Parented, BookmarkParent):
         Returns ``<w:lvl>`` numbering level paragraph formatting for the current paragraph using
         numbering linked via the direct paragraph formatting.
         """
-        try:
-            part = self.part
-            return self._p.lvl_from_para_props(
-                part.numbering_part._element, part.cached_styles)
-        except (AttributeError, NotImplementedError):
+        numbering, styles = self._numbering_and_styles
+        if numbering is None:
             return None
+        return self._p.lvl_from_para_props(numbering, styles)
 
     @property
     def lvl_from_style_props(self):
@@ -445,12 +442,22 @@ class Paragraph(Parented, BookmarkParent):
         Returns ``<w:lvl>`` numbering level paragraph formatting for the current paragraph using
         numbering linked via the paragraph style formatting.
         """
+        numbering, styles = self._numbering_and_styles
+        if numbering is None:
+            return None
+        return self._p.lvl_from_style_props(numbering, styles)
+
+    @property
+    def _numbering_and_styles(self):
+        """
+        The ``<w:numbering>`` element and the dict of the styles, or a pair of
+        |None| for a paragraph that is in no part.
+        """
         try:
             part = self.part
-            return self._p.lvl_from_style_props(
-                part.numbering_part._element, part.cached_styles)
-        except (AttributeError, NotImplementedError):
-            return None
+            return part.numbering_element, part.cached_styles
+        except AttributeError:
+            return None, None
 
     @property
     def para_numbering_format(self):
@@ -565,7 +572,8 @@ class Paragraph(Parented, BookmarkParent):
     @property
     def text(self):
         """
-        String formed by concatenating the text of each run in the paragraph.
+        The number of a list item (see ``number``, which can raise
+        ``NotImplementedError``) and the text of each run in the paragraph.
         Tabs and line breaks in the XML are mapped to ``\\t`` and ``\\n``
         characters respectively.
 
@@ -786,8 +794,10 @@ class Paragraph(Parented, BookmarkParent):
 
                 obj = obj.paragraph_format
 
+                # a bar is a line in the paragraph, not a tab stop
                 tabstops.extend([round(ts.position.inches, 2)
-                                for ts in obj.tab_stops])
+                                for ts in obj.tab_stops
+                                if ts.alignment != WD_TAB_ALIGNMENT.BAR])
                 clear_t_stops = [round(ts.position.inches, 2)
                                  for ts in obj.tab_stops
                                  if ts._element.attrib['{%s}val' % nsmap['w']] == 'clear']
@@ -814,13 +824,7 @@ class Paragraph(Parented, BookmarkParent):
                 return Length(0), Length(0)
             return apply_formatting(numbering_format, first_line_indent, left_indent)
 
-        # A paragraph in a part with no numbering (a header, a footnote)
-        # gets no list level from its styles.
-        try:
-            numbering = self.part.numbering_part._element
-            styles = self.part.cached_styles
-        except (AttributeError, NotImplementedError):
-            numbering = styles = None
+        numbering, styles = self._numbering_and_styles
 
         def style_indents(style, seen=()):
             """

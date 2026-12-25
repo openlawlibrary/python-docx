@@ -258,10 +258,11 @@ class Parented(object):
         count, so the numbers of the other paragraphs can change too.
         """
         try:
-            self.part.numbering_part._element.forget_list_items()
-        except (AttributeError, NotImplementedError):
-            # a part with no numbering has no count to forget
-            pass
+            numbering = self.part.numbering_element
+        except AttributeError:
+            # an object that is in no part
+            return
+        numbering.forget_list_items()
 
 
 def find_containing_document(element):

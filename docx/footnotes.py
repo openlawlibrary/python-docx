@@ -18,7 +18,4 @@ class Footnotes(Notes):
     Proxy object wrapping ``<w:footnotes>`` element.
     """
     _note_cls = Footnote
-
-    @property
-    def _reference_marks(self):
-        return self._document.footnote_reference_marks
+    _kind = 'footnote'

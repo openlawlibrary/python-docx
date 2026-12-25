@@ -3,17 +3,19 @@
 """
 Custom element classes related to the numbering part
 """
+import copy
 import re
 import math
 from roman import RomanError, toRoman
 
-from . import OxmlElement
+from . import OxmlElement, parse_xml
+from ..enum.style import WD_STYLE_TYPE
 from .shared import CT_DecimalNumber
 from .simpletypes import ST_DecimalNumber
 from .xmlchemy import (
     BaseOxmlElement, OneAndOnlyOne, RequiredAttribute, ZeroOrMore, ZeroOrOne
 )
-from .ns import nsmap, qn
+from .ns import nsdecls, nsmap, qn
 
 _w_p_tag = qn('w:p')
 _w_txbxContent_tag = qn('w:txbxContent')
@@ -43,10 +45,11 @@ def _start_value(lvl_el):
 def _num_format(lvl_el):
     """
     The ``w:numFmt`` value of *lvl_el*. Word shows a decimal number for a
-    level with no ``w:numFmt``.
+    level with no ``w:numFmt``. Word writes a custom format, like 001, in a
+    ``mc:AlternateContent``.
     """
     if lvl_el.numFmt is None:
-        return 'decimal'
+        return 'custom' if lvl_el.find('{*}AlternateContent') is not None else 'decimal'
     return lvl_el.numFmt.get('{%s}val' % nsmap['w'])
 
 
@@ -85,6 +88,33 @@ def _style_numPrs(style_id, styles_cache):
         style_id = style.basedOn_val
 
 
+def _style_id_of(p, styles_cache):
+    """
+    Return the id of the style that *p* names, or else of the default style,
+    also if the document does not have the style that *p* names.
+    """
+    pPr = p.pPr
+    style_id = pPr.style if pPr is not None else None
+    if styles_cache and (style_id is None or style_id not in styles_cache):
+        styles = next(iter(styles_cache.values())).getparent()
+        default = styles.default_for(WD_STYLE_TYPE.PARAGRAPH)
+        style_id = default.styleId if default is not None else None
+    return style_id
+
+
+def _undefined_lvl(ilvl):
+    """
+    Return the ``w:lvl`` that Word uses, and writes when it saves the
+    document, for an item of a list that the document does not define.
+    """
+    return parse_xml(
+        '<w:lvl %s w:ilvl="%d"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
+        '<w:lvlText w:val="%%%d."/><w:pPr><w:tabs><w:tab w:val="num" '
+        'w:pos="%d"/></w:tabs><w:ind w:left="%d" w:hanging="720"/></w:pPr>'
+        '</w:lvl>' % (
+            nsdecls('w'), ilvl, ilvl + 1, (ilvl + 1) * 720, (ilvl + 1) * 720))
+
+
 def _ilvl_and_numId(numPrs):
     """
     Return ``(ilvl, numId)`` from the first of *numPrs* that sets each, or
@@ -106,7 +136,15 @@ def _ilvl_and_numId(numPrs):
 _MAX_NUMBER = 32767
 
 
-def _format_value(formatter, value):
+def format_number(value, number_format):
+    """
+    Return *value* as Word shows it in *number_format*. Raise
+    ``NotImplementedError`` for a format that is not known here.
+    """
+    formatter = CT_Numbering.fmt_map.get(number_format)
+    if formatter is None:
+        raise NotImplementedError(
+            'the number format "%s" is not supported' % number_format)
     if value > _MAX_NUMBER:
         return str(value)
     try:
@@ -211,6 +249,8 @@ class CT_Numbering(BaseOxmlElement):
         'lowerRoman': lambda num: toRoman(num).lower(),
         'upperRoman': lambda num: toRoman(num),
         'none': lambda num: '',
+        # *, dagger, double dagger, section, **, ...
+        'chicago': lambda num: '*†‡§'[(num - 1) % 4] * ((num - 1) // 4 + 1),
     }
 
     # xpath_options = {
@@ -238,7 +278,8 @@ class CT_Numbering(BaseOxmlElement):
         the startOverride value (None if there is none), ``override_lvl``
         maps (numId, ilvl) to the |CT_Lvl| in the ``w:lvlOverride`` (None if
         there is none), ``lvl`` maps (|CT_AbstractNum|, ilvl) to its
-        |CT_Lvl|, ``num`` maps the ``w:numId`` of each ``<w:num>`` to that
+        |CT_Lvl|, ``pStyle`` maps a |CT_AbstractNum| to the level of each
+        style that its ``w:pStyle`` elements name, ``num`` maps the ``w:numId`` of each ``<w:num>`` to that
         element (see ``_num_of``), and ``labels`` maps a story element to
         the list items of its paragraphs (see ``_count_list_items``).
 
@@ -260,6 +301,7 @@ class CT_Numbering(BaseOxmlElement):
             caches = self._num_caches_dict = {
                 'abstractNum': {}, 'styleLink': None, 'start_override': {},
                 'override_lvl': {}, 'labels': {}, 'lvl': {}, 'num': {},
+                'pStyle': {},
             }
         return caches
 
@@ -331,11 +373,7 @@ class CT_Numbering(BaseOxmlElement):
             pass
 
         abstractNum = None
-        try:
-            num_el = self._num_of(numId)
-        except KeyError:
-            num_el = None
-
+        num_el = self._find_num(numId)
         if num_el is not None:
             abstractNum_id = num_el.abstractNumId.val
             for el in self.abstractNum_lst:
@@ -391,20 +429,18 @@ class CT_Numbering(BaseOxmlElement):
         the indent of level 0, as it gets its label (see ``_level_in_list``).
         """
         self.use_styles(styles_cache)
-        try:
-            numPr = p.pPr.numPr
-            if styles_cache:
-                # numId 0 turns off the numbering of the style, and with it
-                # the indent of its level.
-                if numPr is not None and numPr.numId is not None and numPr.numId.val == 0:
-                    return None
-                props = _ilvl_and_numId(_style_numPrs(p.pPr.style, styles_cache))
-            elif numPr is None:
+        numPr = p.pPr.numPr if p.pPr is not None else None
+        if styles_cache:
+            # numId 0 turns off the numbering of the style, and with it
+            # the indent of its level.
+            if numPr is not None and numPr.numId is not None and numPr.numId.val == 0:
                 return None
-            else:
-                props = self._get_ilvl_and_numId(p, self._styles_cache)
-        except AttributeError:
+            props = _ilvl_and_numId(
+                _style_numPrs(_style_id_of(p, styles_cache), styles_cache))
+        elif numPr is None:
             return None
+        else:
+            props = self._get_ilvl_and_numId(p, self._styles_cache)
         if props is None:
             return None
         ilvl, numId = props
@@ -448,11 +484,13 @@ class CT_Numbering(BaseOxmlElement):
         item = items.get(p)
         if item is None:
             return None
+        if isinstance(item, str):
+            raise NotImplementedError(item)
         numId, ilvl, counters = item
         lvl_el = self._lvl_of(numId, ilvl)
 
         numFmt = _num_format(lvl_el)
-        if numFmt not in self.fmt_map:
+        if numFmt == 'bullet':
             return None
         # Word shows no label for a level with no w:lvlText. The item
         # counts: the label of an item below it shows its number.
@@ -460,6 +498,10 @@ class CT_Numbering(BaseOxmlElement):
             return None
         # w:val is optional: a w:lvlText without it is an empty level text.
         lvlText = lvl_el.lvlText.get('{%s}val' % nsmap['w']) or ''
+
+        # Nor for a level that shows a level below it: "%1.%2.%3" at level 1.
+        if any(int(n) > ilvl + 1 for n in re.findall(r'%([1-9])', lvlText)):
+            return None
 
         isLgl = _is_on(lvl_el.find(qn('w:isLgl')))
 
@@ -482,8 +524,9 @@ class CT_Numbering(BaseOxmlElement):
             value = counters.get(target_ilvl)
             if value is None:
                 value = _start_value(target_lvl_el)
-            formatter = self.fmt_map.get(target_numFmt, self.fmt_map[numFmt])
-            return _format_value(formatter, value)
+            if target_numFmt == 'bullet':
+                target_numFmt = numFmt
+            return format_number(value, target_numFmt)
 
         suffix = lvl_el.suffix if append_suffix is True else ''
         return re.sub(r'%(\d)', replace_token, lvlText) + suffix
@@ -492,7 +535,8 @@ class CT_Numbering(BaseOxmlElement):
         """
         Count the list items of *story* in document order, as Word does.
         Returns a dict that maps each paragraph of *story* to
-        ``(numId, ilvl, counters)``, or to None if it is not a list item.
+        ``(numId, ilvl, counters)``, to None if it is not a list item, or to
+        a message if its number is not known.
         ``counters`` maps each started level of its list to the value that
         the label of the paragraph shows for it.
 
@@ -523,12 +567,18 @@ class CT_Numbering(BaseOxmlElement):
         A ``w:num`` can have a level that its definition does not have: its
         definition is not there, or the level is only in a ``w:lvlOverride``.
         Such a level starts at the ``w:start`` of that ``w:lvl``.
+
+        A list can tie a style to a level with ``w:pStyle``. If the style
+        puts its items at another level, Word shows no number for them. It is
+        not known how they count, so there is no number for the items of the
+        list from there on.
         """
         items = {}
         counters_of = {}
         with_item_of = {}
         list_ids = {}
         restarted = set()
+        unknown = {}
         for p in story.iter(_w_p_tag):
             if _story_of(p) is not story:
                 continue
@@ -543,7 +593,18 @@ class CT_Numbering(BaseOxmlElement):
             abstractNum_el = self.get_abstractNum(numId)
 
             if numId not in list_ids:
-                list_ids[numId] = self._num_of(numId).abstractNumId.val
+                num_el = self._find_num(numId)
+                list_ids[numId] = (
+                    num_el.abstractNumId.val if num_el is not None
+                    else ('undefined', numId))
+            if list_ids[numId] not in unknown and self._is_tied_elsewhere(
+                    p, numId, ilvl, styles_cache):
+                unknown[list_ids[numId]] = (
+                    'the style of a list item is at another level than the '
+                    'one that its list ties it to')
+            if list_ids[numId] in unknown:
+                items[p] = unknown[list_ids[numId]]
+                continue
             counters = counters_of.setdefault(list_ids[numId], {})
             # the levels that have an item since their last restart
             with_item = with_item_of.setdefault(list_ids[numId], set())
@@ -551,7 +612,7 @@ class CT_Numbering(BaseOxmlElement):
             def definition_start_of(level):
                 lvl_el = abstractNum_el.get_lvl(level) if abstractNum_el is not None else None
                 if lvl_el is None:
-                    lvl_el = self._override_lvl(numId, level)
+                    lvl_el = self._lvl_of(numId, level)
                 return _start_value(lvl_el)
 
             def start_of(level):
@@ -595,11 +656,28 @@ class CT_Numbering(BaseOxmlElement):
         nearest of its styles that sets it.
         """
         pPr = p.pPr
-        if pPr is None:
-            return None
-        numPrs = [pPr.numPr] if pPr.numPr is not None else []
-        numPrs.extend(_style_numPrs(pPr.style, styles_cache or {}))
+        numPrs = [pPr.numPr] if pPr is not None and pPr.numPr is not None else []
+        numPrs.extend(_style_numPrs(
+            _style_id_of(p, styles_cache), styles_cache or {}))
         return _ilvl_and_numId(numPrs)
+
+    def _is_tied_elsewhere(self, p, numId, ilvl, styles_cache):
+        """
+        Whether *p* is in its list only by its style, and the list has that
+        style in the ``w:pStyle`` of a level other than *ilvl*.
+        """
+        if p.pPr is not None and p.pPr.numPr is not None:
+            return False
+        abstractNum_el = self.get_abstractNum(numId)
+        cache = self._num_caches['pStyle']
+        if abstractNum_el not in cache:
+            cache[abstractNum_el] = {
+                pStyle.get(qn('w:val')): lvl_el.ilvl
+                for lvl_el in (abstractNum_el.lvl_lst
+                               if abstractNum_el is not None else [])
+                for pStyle in lvl_el.findall(qn('w:pStyle'))}
+        return cache[abstractNum_el].get(
+            _style_id_of(p, styles_cache), ilvl) != ilvl
 
     def _level_in_list(self, numId, ilvl):
         """
@@ -623,18 +701,21 @@ class CT_Numbering(BaseOxmlElement):
         """
         Return the ``w:lvl`` that the ``<w:num>`` having *numId* uses at
         *ilvl*: the one in its ``w:lvlOverride``, or else the one of its
-        definition. Return None if there is none.
+        definition. Return None if the list does not have the level. A list
+        that is not defined has them all (see ``_undefined_lvl``).
         """
         lvl_el = self._override_lvl(numId, ilvl)
         if lvl_el is not None:
             return lvl_el
         abstractNum_el = self.get_abstractNum(numId)
-        if abstractNum_el is None:
+        if abstractNum_el is None and self._find_num(numId) is not None:
             return None
         cache = self._num_caches['lvl']
         key = (abstractNum_el, ilvl)
         if key not in cache:
-            cache[key] = abstractNum_el.get_lvl(ilvl)
+            cache[key] = (
+                abstractNum_el.get_lvl(ilvl) if abstractNum_el is not None
+                else _undefined_lvl(ilvl))
         return cache[key]
 
     def _override_lvl(self, numId, ilvl):
@@ -646,11 +727,7 @@ class CT_Numbering(BaseOxmlElement):
         key = (numId, ilvl)
         if key not in cache:
             cache[key] = None
-            try:
-                lvlOverrides = self._num_of(numId).lvlOverride_lst
-            except KeyError:
-                lvlOverrides = []
-            for lvlOverride in lvlOverrides:
+            for lvlOverride in self._lvlOverrides_of(numId):
                 if lvlOverride.ilvl == ilvl:
                     cache[key] = lvlOverride.find(qn('w:lvl'))
                     break
@@ -665,11 +742,24 @@ class CT_Numbering(BaseOxmlElement):
         key = (numId, ilvl)
         if key not in cache:
             cache[key] = None
-            for lvlOverride in self._num_of(numId).lvlOverride_lst:
+            for lvlOverride in self._lvlOverrides_of(numId):
                 if lvlOverride.ilvl == ilvl and lvlOverride.startOverride is not None:
                     cache[key] = int(lvlOverride.startOverride.get('{%s}val' % nsmap['w']))
                     break
         return cache[key]
+
+    def _lvlOverrides_of(self, numId):
+        num_el = self._find_num(numId)
+        return num_el.lvlOverride_lst if num_el is not None else []
+
+    def _find_num(self, numId):
+        """
+        Return the ``<w:num>`` having *numId*, or None if there is none.
+        """
+        try:
+            return self._num_of(numId)
+        except KeyError:
+            return None
 
     def _num_of(self, numId):
         """
@@ -716,33 +806,51 @@ class CT_Numbering(BaseOxmlElement):
 
     def set_li_lvl(self, para_el, styles, prev_p, ilvl):
         """
-        Sets paragraph list item indentation level. When previous
-        paragraph ``prev_p`` is specified, it will look up for existing numbering
-        list of ``prev_p`` and add new list item. If no ``prev_p`` is specified,
-        it will create a new numbering list with specified indentation level ``ilvl``.
+        Make *para_el* an item at level *ilvl* of the list that *prev_p* is
+        in. Without such a list, start a new one like the list that *para_el*
+        is in, or change nothing if it is in none. *styles* is a dict of the
+        ``w:style`` elements by style id: a style can give each list.
         """
-        if (prev_p is None or
-                prev_p.pPr is None or
-                prev_p.pPr.numPr is None or
-                prev_p.pPr.numPr.numId is None):
-            if ilvl is None:
-                ilvl = 0
-            numPr = para_el.pPr.get_numPr(styles)
-            if numPr is None:
-                return
-            numId = numPr.numId.val
-            num_el = self.num_having_numId(numId)
-            anum = num_el.abstractNumId.val
-            num = self.add_num(anum)
-            num.add_lvlOverride(ilvl=ilvl).add_startOverride(1)
-            num = num.numId
+        prev = self._get_ilvl_and_numId(prev_p, styles) if prev_p is not None else None
+        if prev is not None:
+            prev_ilvl, numId = prev
+            ilvl = prev_ilvl if ilvl is None else ilvl
         else:
-            if ilvl is None:
-                ilvl = prev_p.pPr.numPr.ilvl.val
-            num = prev_p.pPr.numPr.numId.val
-        para_el.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = num
-        para_el.get_or_add_pPr().get_or_add_numPr().get_or_add_ilvl().val = ilvl
+            own = self._get_ilvl_and_numId(para_el, styles)
+            if own is None:
+                return
+            ilvl = ilvl or 0
+            numId = self._add_restarted_num(own[1], ilvl).numId
+        numPr = para_el.get_or_add_pPr().get_or_add_numPr()
+        numPr.get_or_add_numId().val = numId
+        numPr.get_or_add_ilvl().val = ilvl
         self.forget_list_items()
+
+    def _add_restarted_num(self, numId, ilvl):
+        """
+        Return a new ``<w:num>`` with the levels of the one having *numId*,
+        that starts again at 1 at *ilvl*.
+        """
+        num_el = self._find_num(numId)
+        if num_el is None:
+            raise NotImplementedError(
+                'a list that the document does not define cannot start again')
+        new_num = self.add_num(num_el.abstractNumId.val)
+        for lvlOverride in num_el.lvlOverride_lst:
+            if lvlOverride.find(qn('w:lvl')) is not None:
+                new_num.append(copy.deepcopy(lvlOverride))
+        for lvlOverride in new_num.lvlOverride_lst:
+            if lvlOverride.ilvl == ilvl:
+                lvlOverride.get_or_add_startOverride().val = 1
+                # Word starts at the w:start of a w:lvl beside it
+                start = lvlOverride.find('%s/%s' % (qn('w:lvl'), qn('w:start')))
+                if start is not None:
+                    start.set(qn('w:val'), '1')
+                break
+        else:
+            new_num.add_lvlOverride(ilvl=ilvl).add_startOverride(1)
+        return new_num
+
 
 class CT_AbstractNum(BaseOxmlElement):
     """
@@ -779,10 +887,8 @@ class CT_Lvl(BaseOxmlElement):
 
     @property
     def suffix(self):
-        if self.suff is not None:
-            if self.suff.get('{%s}val' % nsmap['w']) == 'space':
-                return ' '
-            else:
-                return ''
-        else:
-            return '\t'
+        """
+        The character after the number: a tab, unless ``w:suff`` says so.
+        """
+        suff = self.suff.get(qn('w:val')) if self.suff is not None else 'tab'
+        return {'space': ' ', 'nothing': ''}.get(suff, '\t')

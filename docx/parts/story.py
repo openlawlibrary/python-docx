@@ -18,6 +18,30 @@ class BaseStoryPart(XmlPart):
     `.add_paragraph()`, `.add_table()` etc.
     """
 
+    @property
+    def cached_styles(self):
+        """
+        A dict of each style element of the document by its style id. It
+        is the same dict each time, and any change to the styles invalidates
+        it (see |CT_Styles.styles_by_id|).
+        """
+        return self._styles_element.styles_by_id()
+
+    @property
+    def numbering_part(self):
+        """The |NumberingPart| of the document this part belongs to."""
+        return self._document_part.numbering_part
+
+    @property
+    def numbering_element(self):
+        """The ``<w:numbering>`` element to read the lists from."""
+        return self._document_part.numbering_element
+
+    @property
+    def styles(self):
+        """The |Styles| object of the document this part belongs to."""
+        return self._document_part.styles
+
     def get_or_add_image(self, image_descriptor):
         """Return (rId, image) pair for image identified by *image_descriptor*.
 

@@ -23,7 +23,8 @@ class NumberingPart(XmlPart):
         Return newly created empty numbering part, containing only the root
         ``<w:numbering>`` element.
         """
-        raise NotImplementedError
+        raise NotImplementedError(
+            'a numbering part cannot be added to a document without one')
 
     @lazyproperty
     def numbering_definitions(self):

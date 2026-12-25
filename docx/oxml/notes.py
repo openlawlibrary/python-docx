@@ -13,7 +13,7 @@ unless the section of the reference (``w:sectPr``) sets its own.
 from __future__ import absolute_import, division, print_function, unicode_literals
 
 from .ns import qn
-from .numbering import CT_Numbering, _format_value
+from .numbering import format_number
 from .shared import DELETED
 
 #: Word's defaults: footnotes 1, 2, 3; endnotes i, ii, iii.
@@ -22,30 +22,9 @@ DEFAULT_NOTE_PROPERTIES = {
     'endnote': {'numFmt': 'lowerRoman', 'numStart': 1, 'numRestart': 'continuous'},
 }
 
-NOTE_REFERENCES = {
-    qn('w:footnoteReference'): 'footnote',
-    qn('w:endnoteReference'): 'endnote',
-}
-
 #: Word does not show a note reference that is in a text box, and does not
 #: count it.
 TEXT_BOX = qn('w:txbxContent')
-
-CHICAGO_SYMBOLS = '*†‡§'  # *, dagger, double dagger, section
-
-
-def format_note_number(number, number_format):
-    """
-    Return *number* as Word shows it in *number_format*. The "chicago"
-    format repeats a symbol: *, †, ‡, §, **, ††. A format that is not known
-    here gives a decimal number.
-    """
-    if number_format == 'chicago':
-        return _format_value(
-            lambda n: CHICAGO_SYMBOLS[(n - 1) % 4] * ((n - 1) // 4 + 1), number)
-    formatter = CT_Numbering.fmt_map.get(number_format, CT_Numbering.fmt_map['decimal'])
-    return _format_value(formatter, number)
-
 
 def note_properties(notePr, inherited):
     """
@@ -57,6 +36,9 @@ def note_properties(notePr, inherited):
     if notePr is not None:
         if notePr.numFmt is not None:
             properties['numFmt'] = notePr.numFmt.val
+        elif notePr.find('{*}AlternateContent') is not None:
+            # Word writes a custom format, like 001, in it
+            properties['numFmt'] = 'custom'
         if notePr.numStart is not None:
             properties['numStart'] = notePr.numStart.val
         if notePr.numRestart is not None:
@@ -83,26 +65,37 @@ def custom_mark(reference):
     return text
 
 
-def note_reference_marks(body, settings):
+def note_reference_marks(body, settings, kind):
     """
-    Return ``({footnote id: mark}, {endnote id: mark})`` for the note
-    references in *body*, each in the order of the references.
+    Return ``{note id: mark}`` for the note references of *kind*, "footnote"
+    or "endnote", in *body*, in their order. *settings* is the
+    ``<w:settings>`` element, or |None|. Raise ``NotImplementedError`` for a
+    number format that is not known.
+    """
+    return {
+        reference.id: (
+            custom_mark(reference) if number is None
+            else format_number(number, number_format))
+        for reference, number, number_format in iter_note_references(
+            body, settings, kind)}
 
-    *settings* is the ``<w:settings>`` element, or |None|. Footnotes and
-    endnotes have separate counters. A reference with ``w:customMarkFollows``
-    shows its own text and takes no number. A reference in a deleted
-    revision does not count. Word restarts the numbers on each page for
-    ``numRestart="eachPage"``; that needs the page layout, so here the
-    numbers continue. The ``numStart`` of a section is added to the count of
-    all the notes so far: with 5, the third note of the document shows 7. The
-    count starts again in a section with ``eachSect``. A reference in a text
-    box has no mark and does not count: Word does not show it.
+
+def iter_note_references(body, settings, kind):
     """
-    document_properties = {
-        kind: note_properties(
-            getattr(settings, '%sPr' % kind, None), DEFAULT_NOTE_PROPERTIES[kind])
-        for kind in DEFAULT_NOTE_PROPERTIES
-    }
+    Generate ``(reference, number, number format)`` for each note reference
+    of *kind* that Word shows, in the order of the text.
+
+    A reference with ``w:customMarkFollows`` shows its own text and takes no
+    number: it is |None|. A reference in a deleted revision does not count.
+    Word restarts the numbers on each page for ``numRestart="eachPage"``;
+    that needs the page layout, so here the numbers continue. The
+    ``numStart`` of a section is added to the count of all the notes so far:
+    with 5, the third note of the document shows 7. The count starts again in
+    a section with ``eachSect``. A reference in a text box does not count:
+    Word does not show it.
+    """
+    document_properties = note_properties(
+        getattr(settings, '%sPr' % kind, None), DEFAULT_NOTE_PROPERTIES[kind])
 
     paragraphs = list(body.iter(qn('w:p')))
     # A section ends at the w:sectPr in its last paragraph; the w:sectPr of
@@ -110,37 +103,23 @@ def note_reference_marks(body, settings):
     breaks = [p.pPr.sectPr if p.pPr is not None else None for p in paragraphs]
     sections = [sectPr for sectPr in breaks if sectPr is not None]
     sections.append(body.find(qn('w:sectPr')))
+    section_properties = (
+        note_properties(getattr(sectPr, '%sPr' % kind, None), document_properties)
+        for sectPr in sections)
 
-    def section_properties(index):
-        sectPr = sections[index]
-        return {
-            kind: note_properties(
-                getattr(sectPr, '%sPr' % kind, None), document_properties[kind])
-            for kind in DEFAULT_NOTE_PROPERTIES
-        }
-
-    section = 0
-    properties = section_properties(section)
-    counters = dict.fromkeys(properties, 0)
-    marks = {'footnote': {}, 'endnote': {}}
+    properties = next(section_properties)
+    count = 0
     for paragraph, section_break in zip(paragraphs, breaks):
-        for reference in paragraph.iter(*NOTE_REFERENCES):
+        for reference in paragraph.iter(qn('w:%sReference' % kind)):
             if any(ancestor.tag in DELETED or ancestor.tag == TEXT_BOX
                    for ancestor in reference.iterancestors()):
                 continue
-            kind = NOTE_REFERENCES[reference.tag]
-            if reference.customMarkFollows:
-                mark = custom_mark(reference)
-            else:
-                mark = format_note_number(
-                    counters[kind] + properties[kind]['numStart'],
-                    properties[kind]['numFmt'])
-                counters[kind] += 1
-            marks[kind][reference.id] = mark
+            number = None
+            if not reference.customMarkFollows:
+                number = count + properties['numStart']
+                count += 1
+            yield reference, number, properties['numFmt']
         if section_break is not None:
-            section += 1
-            properties = section_properties(section)
-            for kind in properties:
-                if properties[kind]['numRestart'] == 'eachSect':
-                    counters[kind] = 0
-    return marks['footnote'], marks['endnote']
+            properties = next(section_properties)
+            if properties['numRestart'] == 'eachSect':
+                count = 0
