@@ -751,7 +751,7 @@ class Paragraph(Parented, BookmarkParent):
         Returns left indentation ``i`` by unifying different approaches for paragraph
         indentation like: tab characters, tab stops ``ts``, and first line indentation ``fli``.
         It takes into account user parameters ``u_*``, and inherited style parameters ``s_*``,
-        where ``*`` is param name. Default tab stop ``DEFAULT_TAB_STOP`` has (.5 Inches) val.
+        where ``*`` is param name. The default tab stops are those of the document settings.
         """
 
         def get_tabstops(para):
@@ -782,6 +782,21 @@ class Paragraph(Parented, BookmarkParent):
 
             _inner_get_tabstops(para)
             return tabstops
+
+        def next_tab_stop(position, tab_stops, default_tab_stop):
+            """
+            The first tab stop after *position*, in inches. The default tab
+            stops go on after the last of the *tab_stops*.
+            """
+            later = [stop for stop in tab_stops if stop > position]
+            if later:
+                return min(later)
+            if not default_tab_stop:
+                return position
+            count = math.floor(position / default_tab_stop) + 1
+            while round(count * default_tab_stop, 2) <= position:
+                count += 1
+            return round(count * default_tab_stop, 2)
 
         def apply_formatting(source, first_line_indent=None, left_indent=None):
             if source:
@@ -853,57 +868,21 @@ class Paragraph(Parented, BookmarkParent):
         if left_indent is not None:
             left_indent = round(left_indent.inches, 2)
 
-        # If para is not numbered we shall calculate using tabs and tab stops
-        DEFAULT_TAB_STOP = 0.5
-        tab_count = 0
-
-        # Calculate the base first line indent and para left indent.
         left_indent = left_indent or 0
-        indent = first_line_indent = (first_line_indent or 0) + left_indent
+        indent = (first_line_indent or 0) + left_indent
 
-        # Find out the number of tabs at the beginning of the paragraph.
-        # Ignore regular spaces.
-        tab_count = self.text[:len(self.text) -
-                              len(self.text.lstrip())].count('\t')
-
+        # Each tab at the start of the text goes to the next tab stop. Spaces
+        # there are ignored.
+        text = self.text
+        tab_count = text[:len(text) - len(text.lstrip())].count('\t')
         if tab_count:
-
-            # Get tab stops but only those to the right of first line indent as the previous
-            # don't affect the indentation.
-            tab_stops = [ts for ts in get_tabstops(
-                self) if ts > first_line_indent]
-
-            # If the first line indent is left of the paragraph indent, first tab will tab to
-            # the paragraph indent.
-            if first_line_indent < left_indent:
-                tab_stops.append(left_indent)
-
-            # Eliminate duplicates and sort.
-            tab_stops = list(sorted(set(tab_stops)))
-
-            if len(tab_stops) >= tab_count:
-                # We have enough tab stops to cover all tab chars.
-                if tab_stops:
-                    indent = tab_stops[tab_count - 1]
-
-            else:
-                if tab_stops:
-                    indent = tab_stops[-1]
-                    tab_count -= len(tab_stops)
-
-                # It's easier to calculate in whole tab stop indents instead of inches
-                indent *= (1 / DEFAULT_TAB_STOP)
-
-                # Let's round up to the first tab char indent. If already rounded add one.
-                tab_count -= 1
-                indent = math.ceil(
-                    indent) if not indent.is_integer() else indent + 1
-
-                # The remaining tab chars just adds whole indents.
-                indent += tab_count
-
-                # Scale back to inches
-                indent /= (1 / DEFAULT_TAB_STOP)
+            # The left indent is a tab stop for a first line that starts
+            # before it.
+            tab_stops = get_tabstops(self) + [left_indent] * (indent < left_indent)
+            settings = find_containing_document(self).settings
+            default_tab_stop = settings.default_tab_stop.inches
+            for _ in range(tab_count):
+                indent = next_tab_stop(indent, tab_stops, default_tab_stop)
 
         return Inches(indent)
 

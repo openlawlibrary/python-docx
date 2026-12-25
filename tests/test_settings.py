@@ -7,6 +7,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 import pytest
 
 from docx.settings import Settings
+from docx.shared import Inches
 
 from .unitutil.cxml import element, xml
 
@@ -51,6 +52,37 @@ class DescribeSettings(object):
         settings = Settings(element(cxml % ''))
         setattr(settings, '%s_position' % kind, value)
         assert settings.element.xml == xml(cxml % 'w:pos{w:val=%s},' % value)
+
+    @pytest.mark.parametrize('cxml, expected', [
+        ('w:settings', 0.5),
+        ('w:settings/w:defaultTabStop{w:val=360}', 0.25),
+        ('w:settings/w:defaultTabStop{w:val=1in}', 1),
+        ('w:settings/w:defaultTabStop{w:val=0}', 0),
+    ])
+    def it_knows_the_default_tab_stop(self, cxml, expected):
+        assert Settings(element(cxml)).default_tab_stop == Inches(expected)
+
+    @pytest.mark.parametrize('cxml, value, expected', [
+        ('w:settings/(w:zoom,w:evenAndOddHeaders)', Inches(0.25),
+         'w:settings/(w:zoom,w:defaultTabStop{w:val=360},w:evenAndOddHeaders)'),
+        ('w:settings/w:defaultTabStop{w:val=720}', Inches(1),
+         'w:settings/w:defaultTabStop{w:val=1440}'),
+        ('w:settings/w:defaultTabStop{w:val=720}', None, 'w:settings'),
+    ])
+    def it_can_change_the_default_tab_stop(self, cxml, value, expected):
+        settings_elm = element(cxml)
+        Settings(settings_elm).default_tab_stop = value
+        assert settings_elm.xml == xml(expected)
+
+    @pytest.mark.parametrize('cxml', [
+        'w:settings', 'w:settings/w:defaultTabStop{w:val=360}'])
+    @pytest.mark.parametrize('value', [Inches(-1), 'wide'])
+    def it_changes_nothing_if_the_default_tab_stop_is_invalid(
+            self, cxml, value):
+        settings_elm = element(cxml)
+        with pytest.raises((TypeError, ValueError)):
+            Settings(settings_elm).default_tab_stop = value
+        assert settings_elm.xml == xml(cxml)
 
     # fixtures -------------------------------------------------------
 

@@ -8,7 +8,7 @@ from __future__ import absolute_import
 
 from . import OxmlElement
 from .ns import qn
-from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String
+from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String, ST_TwipsMeasure
 from .xmlchemy import BaseOxmlElement, OptionalAttribute, RequiredAttribute
 
 #: What is in one of these was deleted or moved away in a tracked change.
@@ -129,3 +129,11 @@ class CT_String(BaseOxmlElement):
         elm = OxmlElement(nsptagname)
         elm.val = val
         return elm
+
+
+class CT_TwipsMeasure(BaseOxmlElement):
+    """
+    Used for ``<w:defaultTabStop>``, containing a length that is not negative
+    in its ``val`` attribute.
+    """
+    val = RequiredAttribute('w:val', ST_TwipsMeasure)
