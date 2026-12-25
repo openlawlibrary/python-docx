@@ -383,18 +383,6 @@ class Paragraph(Parented, BookmarkParent):
         self._p.getparent().remove(self._p)
         self._forget_list_items()
 
-    def _forget_list_items(self):
-        """
-        Tell the numbering that the paragraphs of the document changed. It
-        counts the list items of all the paragraphs together and keeps the
-        count, so the numbers of the other paragraphs can change too.
-        """
-        try:
-            self.part.numbering_part._element.forget_list_items()
-        except (AttributeError, NotImplementedError):
-            # a part with no numbering has no count to forget
-            pass
-
     def remove_text(self, start=0, end=-1, force=False):
         """
         Removes part of ``run_text`` retaining runs and styling. The positions
@@ -577,18 +565,6 @@ class Paragraph(Parented, BookmarkParent):
         if run_text is None:
             run_text = p._run_text = ''.join(r.text for r in self.runs)
         return run_text
-
-    def set_li_lvl(self, styles, prev, ilvl):
-        """
-        Sets list indentation level for this paragraph. If ``prev`` is not specified
-        it starts a new list. ``ilvl`` specifies indentation level. Default
-        indentation level is 0.
-        """
-        prev_el = prev._element if prev else None
-        _ilvl = 0 if ilvl is None else ilvl
-        self._p.set_li_lvl(self.part.numbering_part._element,
-                           self.part.cached_styles, prev_el, _ilvl)
-        self._read_no_number_again()
 
     @property
     def text(self):

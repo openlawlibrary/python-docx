@@ -18,7 +18,7 @@ import pytest
 
 from docx import Document
 from docx.oxml import parse_xml
-from docx.oxml.ns import nsdecls
+from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches
 from docx.text.paragraph import Paragraph
 
@@ -33,11 +33,6 @@ LEGAL = ['decimal %1.', 'decimal %1.%2.', 'decimal %1.%2.%3.']
 def _fails(reason, raises=AssertionError):
     """Mark a test that describes the correct result of a known bug."""
     return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
-
-
-def _some_fail(reason, run=True):
-    """Mark a test of which some cases, but not all, fail with a known bug."""
-    return pytest.mark.xfail(strict=False, run=run, reason=reason)
 
 
 class DescribeListLabel(object):
@@ -200,6 +195,39 @@ class DescribeListLabel(object):
         _add_paragraph(document, _numPr(0))
         assert _labels(document) == [None]
 
+    @pytest.mark.parametrize('edit, expected', [
+        (lambda table: table.cell(0, 0).merge(table.cell(0, 1)),
+         ['1.\t', '2.\t', '3.\t']),
+        (lambda table: setattr(table.cell(0, 0), 'text', 'x'),
+         [None, '1.\t', '2.\t', '3.\t']),
+    ], ids=['merge', 'text'])
+    def it_counts_again_after_a_change_of_a_cell(self, edit, expected):
+        document = _document_with_list(['decimal %1.'], [])
+        table = document.add_table(1, 3)
+        for cell in table.rows[0].cells:
+            _set_pPr(cell.paragraphs[0], _numPr(0))
+        _add_paragraph(document, _numPr(0))
+
+        def numbers():
+            body = document.element.body
+            return [Paragraph(p, document._body).number
+                    for p in body.iter(qn('w:p'))]
+
+        assert numbers() == ['1.\t', '2.\t', '3.\t', '4.\t']
+        edit(table)
+        assert numbers() == expected
+
+    def it_counts_again_after_a_style_changes_its_base(self):
+        document = _document_with_list(['decimal %1.'], [])
+        _add_style(document, 'Base', _numPr(0))
+        _add_style(document, 'Other')
+        _add_paragraph(document, _pStyle('Other'))
+        _add_paragraph(document, _numPr(0))
+        assert _labels(document) == [None, '1.\t']
+        styles = {style.style_id: style for style in document.styles}
+        styles['Other'].base_style = styles['Base']
+        assert _labels(document) == ['1.\t', '2.\t']
+
     @_fails('an item without a definition has no label')
     def it_is_a_decimal_number_if_the_list_is_not_defined(self):
         # Word shows this, and adds such a list when it saves the document:
@@ -275,14 +303,12 @@ class DescribeListLabel(object):
         # the item is moved to this place
         ('w:moveTo', 'w:moveTo', ['1.\t', '2.\t', '3.\t']),
     ])
-    @_some_fail('a deleted item counts')
     def it_does_not_count_an_item_that_is_deleted(self, mark, change, expected):
         document = _document_with_list(['decimal %1.'], [0])
         _add_tracked_item(document, 0, mark, change)
         _add_paragraph(document, _numPr(0))
         assert _labels(document) == expected
 
-    @_fails('a deleted item counts')
     def it_does_not_restart_a_level_at_an_item_that_is_deleted(self):
         document = _document_with_list(OUTLINE, [0, 1])
         _add_tracked_item(document, 0, 'w:del', 'w:del')
