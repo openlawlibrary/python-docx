@@ -149,4 +149,5 @@ def _document_part(request, *cxmls):
         for cxml in cxmls[1:]
     ]
     document_part_.iter_story_parts.return_value = [document_part_] + others
+    document_part_.package.main_document_part = document_part_
     return document_part_
