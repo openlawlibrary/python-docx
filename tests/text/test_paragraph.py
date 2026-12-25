@@ -29,6 +29,7 @@ from ..unitutil.memory import class_state, no_cycle_collector
 from ..unitutil.mock import (
     call, class_mock, instance_mock, method_mock, property_mock
 )
+from ..unitutil.numbering import add_abstractNum
 
 
 PAGE_FIELD = (
@@ -1164,7 +1165,7 @@ class DescribeParagraph_norm_left_indent(object):
         style_id, pPr_xml, expected_inches = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91">'
             '  <w:multiLevelType w:val="multilevel"/>'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
@@ -1175,7 +1176,7 @@ class DescribeParagraph_norm_left_indent(object):
             '    <w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>'
             '</w:abstractNum>' % nsdecls('w')
         ))
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="92">'
             '  <w:multiLevelType w:val="singleLevel"/>'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
