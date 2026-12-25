@@ -11,6 +11,29 @@ from .ns import qn
 from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String
 from .xmlchemy import BaseOxmlElement, OptionalAttribute, RequiredAttribute
 
+#: The elements in a paragraph, besides a hyperlink, whose runs are runs of the
+#: paragraph. Tracked changes are read as accepted.
+_RUN_CONTAINERS = tuple(qn(tag) for tag in (
+    'w:sdt', 'w:sdtContent', 'w:smartTag', 'w:ins', 'w:moveTo'))
+
+
+def iter_runs(element, return_hyperlinks=False):
+    """
+    Generate the ``<w:r>`` elements of a paragraph or of an element in one,
+    in document order. With *return_hyperlinks*, a ``<w:hyperlink>`` comes in
+    place of its runs.
+    """
+    for child in element:
+        if child.tag == qn('w:r'):
+            yield child
+        elif child.tag == qn('w:hyperlink'):
+            if return_hyperlinks:
+                yield child
+            else:
+                yield from iter_runs(child)
+        elif child.tag in _RUN_CONTAINERS:
+            yield from iter_runs(child, return_hyperlinks)
+
 
 class CT_DecimalNumber(BaseOxmlElement):
     """

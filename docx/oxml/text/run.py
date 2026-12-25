@@ -21,6 +21,7 @@ from ..xmlchemy import (
 
 _P = qn('w:p')
 _FLDCHAR = qn('w:fldChar')
+_FLDCHARTYPE = qn('w:fldCharType')
 _RPR, _SYM, _T = qn('w:rPr'), qn('w:sym'), qn('w:t')
 _CHARACTERS = {
     qn('w:tab'): '\t', qn('w:br'): '\n', qn('w:cr'): '\r',
@@ -29,16 +30,29 @@ _CHARACTERS = {
 _SHOWS_NOTHING = (_RPR, qn('w:lastRenderedPageBreak'))
 
 
-def changed_characters(contents, ranges):
+def shows_nothing(child):
+    """
+    Whether *child* of a run is its properties, an empty ``<w:t>`` element or
+    a page break of Word's last layout.
+    """
+    return child.tag in _SHOWS_NOTHING or child.tag == _T and not child.text
+
+
+def changed_characters(contents, ranges, states):
     """
     Return a dict with the new text for the position of each character that
     changes when each ``(start, end, new_text)`` in *ranges* replaces a part of
     the text of *contents*, which is as ``iter_text`` gives it. Only what
     differs changes, and nothing outside the range. New text of the same length
     replaces the old character by character, and any other goes to the first
-    character that changes.
+    character that changes. New text for characters in and outside a field, as
+    *states* of ``CT_P.field_states`` says, goes outside it, because the next
+    update of the field would remove it.
     """
     text = ''.join(child_text for _, child_text in contents)
+    in_field = [
+        bool(states) and states[child][1] > 0
+        for child, child_text in contents for _ in child_text]
     marks = {
         child_text for child, child_text in contents
         if child_text and child.tag != _T}
@@ -53,17 +67,26 @@ def changed_characters(contents, ranges):
             start, end = start + before, end - after
             new_text = new_text[before:len(new_text) - after]
             if start == end and new_text:
-                # nothing goes, so the new text joins a character next to it
-                position = max(start - 1, first)
+                # nothing goes, so the new text joins a character next to it,
+                # but not one in a field if the other is outside
+                position = min(
+                    (i for i in (start - 1, start) if first <= i < last),
+                    key=in_field.__getitem__)
                 char = changes.get(position, text[position])
                 changes[position] = (
                     char + new_text if position < start else new_text + char)
                 continue
-            if len(new_text) == end - start:
-                changes.update(zip(range(start, end), new_text))
+            crosses_field = len(set(in_field[start:end])) > 1
+            by_character = {
+                i: char for i, char in zip(range(start, end), new_text)
+                if char != text[i]}
+            if len(new_text) == end - start and not (
+                    crosses_field and any(in_field[i] for i in by_character)):
+                changes.update(by_character)
             elif start < end:
                 changes.update(dict.fromkeys(range(start, end), ''))
-                changes[start] = new_text
+                target = in_field.index(False, start) if crosses_field else start
+                changes[target] = new_text
     return changes
 
 
@@ -288,12 +311,9 @@ class CT_R(BaseOxmlElement):
     @property
     def is_empty(self):
         """
-        Whether this run shows nothing: it has only its properties, empty
-        ``<w:t>`` elements and the page breaks of Word's last layout.
+        Whether this run shows nothing and holds no part of a field.
         """
-        return all(
-            child.tag in _SHOWS_NOTHING or child.tag == _T and not child.text
-            for child in self)
+        return all(shows_nothing(child) for child in self)
 
     @property
     def text(self):
@@ -310,12 +330,9 @@ class CT_R(BaseOxmlElement):
         that is not text, such as a picture or a note reference, and for the
         hidden part of a complex field.
         """
-        p = self.getparent()
-        if p is not None and p.tag != _P:
-            p = next(self.iterancestors(_P), None)
-        hidden = p.hidden_children_of(self) if p is not None else ()
+        states = self._field_states
         for child in self:
-            if child in hidden:
+            if states and states[child][0]:
                 yield child, ''
             elif child.tag == _T:
                 yield child, child.text or ''
@@ -324,17 +341,37 @@ class CT_R(BaseOxmlElement):
             else:
                 yield child, _CHARACTERS.get(child.tag, '')
 
+    @property
+    def _field_states(self):
+        """
+        The ``field_states`` of the paragraph, or None for a run that it does
+        not read, such as a deleted one.
+        """
+        p = self.getparent()
+        if p is not None and p.tag != _P:
+            p = next(self.iterancestors(_P), None)
+        states = p.field_states if p is not None else None
+        return states if states and self in states else None
+
     @text.setter
     def text(self, text):
         text = ''.join(text)  # callers may give several strings
-        self._flatten_fields()
         contents = list(self.iter_text())
         old = ''.join(old_text for _, old_text in contents)
         if not old:
             self.insert_text(0, text)
             return
-        self.replace_characters(
-            contents, changed_characters(contents, [(0, len(old), text)]))
+        changes = changed_characters(
+            contents, [(0, len(old), text)], self._field_states)
+        p = next(self.iterancestors(_P), None)
+        # a run without a mark is inside or outside a field as a whole, so only
+        # one that loses all its text can empty a field
+        can_empty = p is not None and (
+            not text or self.find(_FLDCHAR) is not None)
+        shown = p.shown_fields() if can_empty else ()
+        self.replace_characters(contents, changes)
+        if can_empty:
+            p.remove_emptied_fields(shown, {self})
 
     def replace_characters(self, contents, changes, offset=0):
         """
@@ -363,12 +400,13 @@ class CT_R(BaseOxmlElement):
     def insert_text(self, position, new_text):
         """
         Insert *new_text* at *position* in the text. It goes after an element
-        without text that is there.
+        without text that is there, but before a field that starts there.
         """
+        field = self._field_at(position)
         end = 0
         for child, text in list(self.iter_text()):
             start, end = end, end + len(text)
-            if text and start == position:
+            if child is field or text and start == position:
                 self._add_text(child.addprevious, new_text)
                 break
             if start < position < end:
@@ -379,6 +417,30 @@ class CT_R(BaseOxmlElement):
         else:
             _RunContentAppender.append_to_run_from_text(self, new_text)
         self._join_texts()
+
+    def _field_at(self, position):
+        """
+        Return the ``<w:fldChar>`` that starts a field at *position* in the
+        text, or |None|. More than one place can have that position, because
+        a mark has no text. The place that counts is the one inside the fewest
+        fields, so there is no field if another one ends there after it.
+        """
+        states = self._field_states
+        end = 0
+        begin = fewest = None
+        for child, text in self.iter_text() if states else ():
+            end += len(text)
+            if end > position:
+                break
+            if end < position:
+                continue
+            is_begin = child.get(_FLDCHARTYPE) == 'begin'
+            depth = states[child][1] - is_begin
+            if fewest is None or depth < fewest or (
+                    is_begin and depth == fewest):
+                fewest = depth
+                begin = child if is_begin else None
+        return begin
 
     def _add_text(self, add, text):
         """
@@ -416,15 +478,18 @@ class CT_R(BaseOxmlElement):
         """
         Move the content after *position* in the text to a new run with the
         same formatting, and return the new run, which is not in the document
-        yet.
+        yet. A field that starts at *position* goes to the new run.
         """
         new_r = copy.deepcopy(self)
+        field = self._field_at(position)
         end = 0
+        at_field = False
         for (child, text), new_child in zip(list(self.iter_text()), list(new_r)):
             start, end = end, end + len(text)
             if child.tag == _RPR:
                 continue
-            if end <= position:
+            at_field = at_field or child is field
+            if end <= position and not at_field:
                 new_r.remove(new_child)
             elif start >= position:
                 self.remove(child)

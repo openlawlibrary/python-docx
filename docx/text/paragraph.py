@@ -326,55 +326,28 @@ class Paragraph(Parented, BookmarkParent):
         for r in self.runs:
             r._r.increment_containing_endnote_reference_ids()
 
-    def split(self, *positions):
+    def split(self, *positions, force=False):
         """Splits paragraph at given positions keeping formatting.
 
-        Original unsplitted runs are retained. Original paragraph is kept but
-        the next runs are deleted. New paragraphs are created to follow with
-        the rest of the runs. Split is done in-place, i.e. this paragraph will
-        be replaced by splitted ones.
+        This paragraph keeps the text up to the first position. A new
+        paragraph follows it for each different position, with a copy of the
+        rest of the runs. Each complex field stays whole in one of the
+        paragraphs. Raises
+        |ValueError|, and changes nothing, when a position is inside a field
+        or an unknown symbol. With *force*, all the fields or the unknown
+        symbols of the paragraph become plain text instead, but a field that
+        goes on in another paragraph stays a field, across the new ones too.
 
         Returns: new splitted paragraphs.
 
         """
-        positions = list(positions)
         for position in positions:
             self._check_position(position, 1, len(self.text) - 1)
-        self._p.flatten_fields()
-        paras = []
-        splitpos = positions.pop(0)
-        curpos = 0
-        runidx = 0
-        curpara = self
-        prevtextlen = 0
-        while runidx < len(curpara.runs):
-            run = curpara.runs[runidx]
-            endpos = curpos + len(run.text)
-            if curpos <= splitpos < endpos:
-                run_split_pos = splitpos - curpos
-                lrun, _ = run.split(run_split_pos)
-                idx_cor = 0 if lrun is None else 1
-                next_para = curpara.clone()
-                for crunidx, crun in enumerate(curpara.runs):
-                    if crunidx >= runidx + idx_cor:
-                        crun._r.getparent().remove(crun._r)
-                for crunidx, crun in enumerate(next_para.runs):
-                    if crunidx < runidx + idx_cor:
-                        crun._r.getparent().remove(crun._r)
-                curpara._p.addnext(next_para._p)
-                paras.append(curpara)
-                if not positions:
-                    break
-                curpos = splitpos
-                splitpos = positions.pop(0)
-                prevtextlen += len(curpara.text)
-                curpara = next_para
-                runidx = 0
-            else:
-                runidx += 1
-                curpos = endpos
-
-        paras.append(next_para)
+        self._check_can_split_at(positions, force)
+        paras = [self]
+        # from the last, so that the positions before it stay the same
+        for position in sorted(set(positions), reverse=True):
+            paras.insert(1, self._split_at(position))
         self._forget_list_items()
         return paras
 
@@ -383,6 +356,35 @@ class Paragraph(Parented, BookmarkParent):
         if not first <= position <= last:
             raise ValueError('position %d is not in the range %d to %d' % (
                 position, first, last))
+
+    def _check_can_split_at(self, positions, force):
+        """
+        Raise |ValueError| if one of the *positions* is inside a field or a
+        symbol, or turn them into plain text if *force* is true.
+        """
+        if force and not self._p.positions_in_symbols.isdisjoint(positions):
+            self._p.flatten_symbols()
+        try:
+            for position in positions:
+                self._p.run_to_split(position)
+        except ValueError:
+            if not force:
+                raise
+            self._p.flatten_fields()
+
+    def _split_at(self, position):
+        # only a field that goes on in another paragraph can be there now, and
+        # it can cross one more
+        r, offset = self._p.run_to_split(position, in_field=True)
+        r.addnext(r.split(offset))
+        next_para = self.clone()
+        after = self._p.all_runs.index(r) + 1
+        for run in self._p.all_runs[after:] + next_para._p.all_runs[:after]:
+            run.getparent().remove(run)
+        if r.is_empty:
+            r.getparent().remove(r)
+        self._p.addnext(next_para._p)
+        return next_para
 
     def remove(self):
         """Removes this paragraph from its container."""
@@ -645,19 +647,27 @@ class Paragraph(Parented, BookmarkParent):
 
     def insert_text(self, position, new_text, force=False):
         """
-        Inserts text at a given position. Raises |ValueError| when it is
-        inside an unknown symbol, or replaces the unknown symbols with their
-        text if *force* is true.
+        Inserts text at a given position. Text next to a complex field goes
+        outside it. Raises |ValueError| when the position is inside a field,
+        because the next update of the field would remove the text. With
+        *force*, all the fields of the paragraph become plain text instead,
+        but the text goes into a field that goes on in another paragraph.
         """
         if not new_text:
             return self
         self._check_position(position, 0, len(self.text))
-        self._p.flatten_fields()
         if position in self._p.positions_in_symbols:
             if not force:
                 raise ValueError('position %d is inside a symbol' % position)
             self._p.flatten_symbols()
-        r, offset = self._p.run_to_insert(position) or (self.add_run()._r, 0)
+        target = self._p.run_to_insert(position) or (
+            self.add_run()._r, 0, False)
+        if target[2]:
+            if not force:
+                raise ValueError('position %d is inside a field' % position)
+            self._p.flatten_fields()
+            target = self._p.run_to_insert(position)
+        r, offset, _ = target
         r.insert_text(offset, new_text)
         return self
 
@@ -666,7 +676,8 @@ class Paragraph(Parented, BookmarkParent):
         Replace all occurences of old_text with new_text. Keep runs formatting.
         old_text can span multiple runs. Only the characters that differ
         change. New text of another length goes to the run where the first of
-        them is.
+        them is. It goes into a field if all the replaced text beside it is
+        in the field.
         """
         if not new_text:
             raise ValueError('there is no new text')
@@ -704,7 +715,8 @@ class Paragraph(Parented, BookmarkParent):
 
     def strip(self, chars=None):
         """
-        Strips paragraph text.
+        Strips paragraph text. A field that shows only blanks goes too, such
+        as an empty text field of a form.
         """
         return self.lstrip(chars).rstrip(chars)
 

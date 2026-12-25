@@ -5,9 +5,10 @@ Custom element classes related to paragraphs (CT_P).
 """
 from bisect import bisect_left, bisect_right
 
-from .run import changed_characters
+from .run import changed_characters, shows_nothing
 from ..ns import qn
 from ..sdts import CT_SdtBase
+from ..shared import iter_runs
 from ..xmlchemy import (
     BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
 )
@@ -17,7 +18,7 @@ from ..xmlchemy import (
 #: accepted.
 _DELETED = (qn('w:del'), qn('w:moveFrom'))
 _INSERTED = (qn('w:ins'), qn('w:moveTo'))
-_CONTAINERS = (qn('w:sdt'), qn('w:sdtContent'), qn('w:smartTag'))
+_RPR = qn('w:rPr')
 _R = qn('w:r')
 _HYPERLINK = qn('w:hyperlink')
 _SYM = qn('w:sym')
@@ -38,32 +39,61 @@ class CT_P(BaseOxmlElement):
 
     #: The cached text of the runs, or None (see ``Paragraph.run_text``).
     _run_text = None
-    #: The cached hidden children of each run that has some, or None (see
-    #: ``iter_r_and_hyperlinks``).
-    _hidden_by_run = None
+    #: The cached place of the runs in the complex fields, or None (see
+    #: ``field_states``).
+    _field_states = None
     #: The cached paragraph style object and the count of the changes of
     #: its w:styles when it was read, or None (see Paragraph.style).
     _style = None
 
     def _invalidate_caches(self):
         self._run_text = None
-        self._hidden_by_run = None
+        self._field_states = None
         self._style = None
 
-    def hidden_children_of(self, r):
+    @property
+    def field_states(self):
         """
-        Return the children of the run *r* of this paragraph that are in the
-        hidden part of a complex field.
+        The place of the runs and their children in the complex fields of this
+        paragraph: a dict of ``(is_hidden, depth)`` by element. *depth* is the
+        number of fields open after the element. The part of a field from
+        ``begin`` to ``separate``, or to ``end`` when it has no ``separate``,
+        is hidden, but not the properties of its runs, because a run can have
+        shown text too. The dict is empty if there are no fields. A field can start
+        outside another element, such as a hyperlink, and end in it. The end
+        of a field that starts in an earlier paragraph does not count.
         """
-        hidden_by_run = self._hidden_by_run
-        if hidden_by_run is None:
-            if not self.has_fields:
-                hidden_by_run = self._hidden_by_run = {}
-            else:
-                for _ in self.iter_r_and_hyperlinks():
-                    pass
-                hidden_by_run = self._hidden_by_run or {}
-        return hidden_by_run.get(r, ())
+        states = self._field_states
+        if states is None:
+            states = self._field_states = {}
+            in_code = []  # of each open field, innermost last
+            for r in self.all_runs if self.has_fields else ():
+                for child in r:
+                    type_ = _mark_type(child)
+                    if type_ == 'begin':
+                        in_code.append(True)
+                    elif type_ == 'separate' and in_code:
+                        in_code[-1] = False
+                    elif type_ == 'end' and in_code:
+                        in_code.pop()
+                    states[child] = (
+                        child.tag != _RPR and True in in_code, len(in_code))
+                states[r] = True in in_code, len(in_code)
+        return states
+
+    def _shows(self, r):
+        """
+        Whether the run *r* has content outside the hidden part of a field.
+        The marks and the formatting of a run are not content, but a run
+        without content is shown if it has no part of a field.
+        """
+        states = self.field_states
+        if not states:
+            return True
+        return any(
+            child.tag not in (_FLDCHAR, _RPR) and not states[child][0]
+            for child in r
+        ) or not states[r][0] and r.find(_FLDCHAR) is None
 
     def _insert_pPr(self, pPr):
         self.insert(0, pPr)
@@ -129,16 +159,14 @@ class CT_P(BaseOxmlElement):
     @property
     def footnote_reference_ids(self):
         """
-        Return all footnote reference ids (``<w:footnoteReference>``) form the paragraph,
-        or |None| if not present.
+        The ids of the footnote references of this paragraph.
         """
         return [ref.id for ref in self._iter_shown(qn('w:footnoteReference'))]
 
     @property
     def endnote_reference_ids(self):
         """
-        Return all endnote reference ids (``<w:endnoteReference>``) from the paragraph,
-        or |None| if not present.
+        The ids of the endnote references of this paragraph.
         """
         return [ref.id for ref in self._iter_shown(qn('w:endnoteReference'))]
 
@@ -148,7 +176,7 @@ class CT_P(BaseOxmlElement):
         Tracked changes are read as accepted: an element in ``<w:ins>`` or
         ``<w:moveTo>`` is included, one in ``<w:del>`` or ``<w:moveFrom>``
         is not. An element in a text box of this paragraph is not included:
-        it is an element of the paragraph in the text box.
+        it belongs to the text box.
         """
         for el in self.iter(tag):
             if next(el.iterancestors(qn('w:p'))) is not self:
@@ -219,23 +247,17 @@ class CT_P(BaseOxmlElement):
         Tracked changes are read as accepted: runs inside ``<w:ins>`` and
         ``<w:moveTo>`` are included, runs inside ``<w:del>`` and
         ``<w:moveFrom>`` are not.
-        A complex field is read as its result. Reading changes nothing: the
-        paragraph caches the children of each run that are in the hidden part
-        of a field, and the text of the run leaves them out. A run with nothing outside a hidden part and its
-        ``<w:fldChar>`` elements is not yielded.
+        A complex field is read as its result: a run or a hyperlink that shows
+        nothing outside the hidden part of a field is not yielded.
         """
-        hidden_by_run = {}
-        for elem, hidden, visible in self._iter_r_and_hyperlinks(
-                return_hyperlinks):
-            if hidden is None:
+        for elem in list(iter_runs(self, return_hyperlinks)):
+            if elem.tag == _R:
+                is_shown = self._shows(elem)
+            else:
+                runs = list(iter_runs(elem))
+                is_shown = not runs or any(map(self._shows, runs))
+            if is_shown:
                 yield elem
-                continue
-            if hidden:
-                hidden_by_run[elem] = hidden
-            if visible:
-                yield elem
-        if not return_hyperlinks:
-            self._hidden_by_run = hidden_by_run
 
     @property
     def has_fields(self):
@@ -247,38 +269,42 @@ class CT_P(BaseOxmlElement):
     def flatten_fields(self):
         """
         Replace each complex field of this paragraph with its result: remove
-        its ``<w:fldChar>`` elements and its hidden part. An edit of the text
-        calls this first, because it can remove some of the ``<w:fldChar>``
-        elements of a field and leave the others.
+        its ``<w:fldChar>`` elements and its hidden part. An edit that can
+        part the ``<w:fldChar>`` elements of a field calls this first. A field
+        that goes on in another paragraph stays, because its other marks are
+        there.
         """
-        if not self.has_fields:
-            return
-        removed = []
-        for r, hidden, _ in self._iter_r_and_hyperlinks(False):
-            removed.extend(hidden)
-            removed.extend(r.findall(_FLDCHAR))
-        remove_within(self, removed)
+        remove_within(self, [
+            part for field in self._whole_fields() for part in field.parts])
+
+    @property
+    def all_runs(self):
+        """
+        The runs of this paragraph, also those with only a part of a field.
+        """
+        return list(iter_runs(self))
 
     def replace_ranges(self, ranges):
         """
         Replace the text of each ``(start, end, new_text)`` in *ranges*, which
         are in order and do not overlap. Every edit that replaces or removes
         text of the paragraph is done here. Only the characters that differ
-        change, so the formatting and the pictures around them stay. A run
-        goes with the last of its text. A range with only a part of the text
-        of a symbol is left out.
+        change, so the formatting, the pictures and the fields around them
+        stay. A run or a field goes with the last of its text. A range with
+        only a part of the text of a symbol is left out.
         """
-        self.flatten_fields()
-        contents = [
-            (r, list(r.iter_text())) for r in self.iter_r_and_hyperlinks()]
+        contents = [(r, list(r.iter_text())) for r in self.all_runs]
         in_symbols = self.positions_in_symbols
         ranges = [
             (start, end, new_text) for start, end, new_text in ranges
             if start not in in_symbols and end not in in_symbols]
         changes = changed_characters(
-            [item for _, content in contents for item in content], ranges)
+            [item for _, content in contents for item in content], ranges,
+            self.field_states)
+        shown = self.shown_fields()
         positions = sorted(changes)
         starts = [start for start, _, _ in ranges]
+        touched = []
         end = 0
         for r, content in contents:
             start, end = end, end + sum(len(t) for _, t in content)
@@ -287,35 +313,43 @@ class CT_P(BaseOxmlElement):
                 before = bisect_right(starts, start) - 1
                 if before >= 0 and (
                         ranges[before][0] < start < ranges[before][1]):
-                    self.remove_if_empty(r)
+                    touched.append(r)
                 continue
             first = bisect_left(positions, start)
             if first < len(positions) and positions[first] < end:
                 r.replace_characters(content, changes, start)
-                self.remove_if_empty(r)
-
-    def remove_if_empty(self, r):
-        """
-        Remove the run *r* if it shows nothing.
-        """
-        if r.is_empty:
-            r.getparent().remove(r)
+                touched.append(r)
+        self.remove_emptied_fields(shown, touched)
+        for r in touched:
+            self.remove_if_empty(r)
 
     def run_to_insert(self, position):
         """
-        Return ``(run, offset)`` for an insert at *position* in the text, or
-        |None| if there is no run. Text between two runs goes to the first
-        one. Text at the start goes to the first run with text, after the
-        mark of a note or a picture.
+        Return ``(run, offset, is_in_field)`` for an insert at *position* in
+        the text, or |None| if there is no run. Text between two runs goes to the first
+        one, but outside a field if one of them is. Text at the start goes to
+        the first run with text, after the mark of a note or a picture.
         """
-        end = 0
-        first = None
-        for r in self.iter_r_and_hyperlinks():
-            start, end = end, end + len(r.text)
-            first = first or (r, 0)
-            if end >= position and (end or position):
-                return r, position - start
-        return first
+        states = self.field_states
+        depth = end = 0
+        first = target = None
+        for r in self.all_runs:
+            start = end
+            if start > position:
+                break
+            is_outside = start == position and not depth
+            for child, text in r.iter_text():
+                child_start, end = end, end + len(text)
+                depth = _depth(states, child)
+                is_outside |= (
+                    child_start <= position <= end and not depth)
+            if position == 0 and end == 0 and r.find(_FLDCHAR) is None:
+                first = first or (r, 0, False)
+            elif end >= position:
+                target = r, position - start, not is_outside
+                if end > position or is_outside:
+                    break
+        return target or first
 
     @property
     def positions_in_symbols(self):
@@ -327,7 +361,7 @@ class CT_P(BaseOxmlElement):
         if next(self.iter(_SYM), None) is None:
             return positions
         end = 0
-        for r in self.iter_r_and_hyperlinks():
+        for r in self.all_runs:
             for child, text in r.iter_text():
                 start, end = end, end + len(text)
                 if child.tag == _SYM:
@@ -339,61 +373,126 @@ class CT_P(BaseOxmlElement):
         Replace each symbol whose character is not known with its text.
         """
         unknown = [
-            (r, child, text) for r in self.iter_r_and_hyperlinks()
+            (r, child, text) for r in self.all_runs
             for child, text in r.iter_text()
             if child.tag == _SYM and len(text) > 1]
         for r, child, text in unknown:
             r.replace_child(child, text)
 
-    def _iter_r_and_hyperlinks(self, return_hyperlinks):
+    def run_to_split(self, position, in_field=False):
         """
-        Yield ``(run, hidden, visible)`` for each run: *hidden* lists the
-        children of the run in the hidden part of a complex field, and
-        *visible* says whether it has a child outside it that is not a
-        ``<w:fldChar>``. Yield ``(hyperlink, None, True)`` for a hyperlink
-        when *return_hyperlinks* is true.
+        Return ``(run, offset)`` for a split at *position* in the text. Content
+        without text stays with the text before it, and a field with its
+        result. Raise |ValueError| if *position* is inside a symbol, or inside
+        a field and not *in_field*.
         """
+        if position in self.positions_in_symbols:
+            raise ValueError('position %d is inside a symbol' % position)
+        states = self.field_states
+        depth = end = 0
+        for r in self.all_runs:
+            start = end
+            for child, text in r.iter_text():
+                end += len(text)
+                depth_after = _depth(states, child)
+                starts_field = not depth and depth_after
+                if end > position or end == position and starts_field:
+                    if depth and not in_field:
+                        raise ValueError(
+                            'position %d is inside a field' % position)
+                    return r, position - start
+                depth = depth_after
+        raise ValueError('no text after position %d' % position)
 
-        def children(elem):
-            # A tracked insertion is read as accepted, so its children are
-            # children of the element that holds it. A complex field can
-            # then start outside the insertion and end in it.
-            for child in elem:
-                if child.tag in _INSERTED:
-                    yield from children(child)
-                else:
-                    yield child
+    def remove_if_empty(self, r):
+        """
+        Remove the run *r* if it shows nothing.
+        """
+        if r.is_empty:
+            r.getparent().remove(r)
 
-        def get_el(elem):
-            # The part of a field from `begin` to `separate`, or to `end` when
-            # it has no `separate`, is hidden. `hidden_fields` says for each
-            # open field whether we are in its hidden part, innermost last. It
-            # has no item for a field that starts in an earlier paragraph.
-            hidden_fields = []
-            for child in children(elem):
-                tag = child.tag
-                if tag == _R:
-                    hidden = []
-                    visible = False
-                    for child_r in child:
-                        if child_r.tag == _FLDCHAR:
-                            t = child_r.get(_FLDCHARTYPE)
-                            if t == 'begin':
-                                hidden_fields.append(True)
-                            elif hidden_fields and t == 'separate':
-                                hidden_fields[-1] = False
-                            elif hidden_fields:
-                                hidden_fields.pop()
-                        elif True in hidden_fields:
-                            hidden.append(child_r)
-                        else:
-                            visible = True
-                    yield child, hidden, visible
-                elif tag == _HYPERLINK:
-                    if return_hyperlinks:
-                        yield child, None, True
+    def shown_fields(self):
+        """
+        The first mark of each whole field of this paragraph that shows
+        something. An edit gets them before it removes text, for
+        ``remove_emptied_fields``.
+        """
+        return {
+            field.parts[0] for field in self._whole_fields()
+            if not field.is_empty}
+
+    def remove_emptied_fields(self, shown, keep=()):
+        """
+        Remove each complex field that has its first mark in *shown*, but
+        shows nothing any more. Otherwise the text removed from the result
+        would come back when the field is updated. A field that never showed
+        anything, such as a check box of a form, stays. An empty run in *keep*
+        stays too.
+        """
+        if not shown:
+            return
+        removed = [
+            part for field in self._whole_fields()
+            if field.is_empty and field.parts[0] in shown
+            for part in field.parts]
+        if not removed:
+            return
+        runs = {part.getparent() for part in removed}.difference(keep)
+        remove_within(self, removed)
+        remove_within(self, [run for run in runs if run.is_empty])
+
+    def _whole_fields(self):
+        """
+        Generate a |_Field| for each complex field that starts and ends in
+        this paragraph. A field in the hidden part of another is a part of
+        that one.
+        """
+        if not self.has_fields:
+            return
+        fields = []  # the open fields, innermost last
+        states = self.field_states
+        for run in self.all_runs:
+            for child in run:
+                type_ = _mark_type(child)
+                is_hidden = states[child][0]
+                if type_ == 'begin':
+                    fields.append(_Field())
+                if fields and (type_ or is_hidden):
+                    fields[-1].parts.append(child)
+                if type_ == 'separate' and fields:
+                    fields[-1].in_code = False
+                elif type_ == 'end' and fields:
+                    field = fields.pop()
+                    if is_hidden:
+                        fields[-1].parts.extend(field.parts)
                     else:
-                        yield from get_el(child)
-                elif tag in _CONTAINERS:
-                    yield from get_el(child)
-        yield from get_el(self)
+                        yield field
+                elif not type_ and not is_hidden:
+                    for field in fields:
+                        field.is_empty &= shows_nothing(child)
+
+
+def _mark_type(child):
+    """
+    Return "begin", "separate" or "end" for such a mark of a complex field.
+    """
+    return child.get(_FLDCHARTYPE) if child.tag == _FLDCHAR else None
+
+
+def _depth(states, element):
+    """
+    Return how many fields are open after *element*, which *states* of
+    ``CT_P.field_states`` says.
+    """
+    return states[element][1] if states else 0
+
+
+class _Field(object):
+    """
+    What ``CT_P._whole_fields`` knows of a complex field: its marks and its
+    hidden part, and whether it shows nothing.
+    """
+    def __init__(self):
+        self.in_code = True
+        self.is_empty = True
+        self.parts = []
