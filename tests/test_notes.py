@@ -62,9 +62,6 @@ class DescribeNotes(object):
             './/w:footnoteReference/@w:id')]
         assert len(set(ids)) == 2
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the notes read are not those that the text refers to')
     def it_has_the_first_of_two_notes_with_one_id(self, kind):
         document = Document()
         note = _add_note(document.add_paragraph('a'), kind, 'first')
@@ -126,7 +123,6 @@ class DescribeNotes(object):
         assert _texts(document, kind) == ['note %d' % n for n in in_order]
         assert len(set(_ids(document, kind))) == 3
 
-    @pytest.mark.xfail(raises=AssertionError, reason='reversed() counts the ids')
     def it_can_be_read_in_reverse(self, kind):
         document = Document()
         for text in 'abc':
@@ -190,20 +186,6 @@ class DescribeNotes(object):
         # a text box, without its VML
         'w:r/w:pict/w:txbxContent/w:p',
     ])
-    @pytest.mark.fails_for(
-        but_not=[
-            'endnote-w:hyperlink{w:anchor=x}/w:ins{w:id=9,w:author=A}',
-            'endnote-w:hyperlink{w:anchor=x}', 'endnote-w:ins{w:id=9,w:author=A}',
-            'endnote-w:moveTo{w:id=9,w:author=A}',
-            'endnote-w:sdt/w:sdtContent/w:ins{w:id=9,w:author=A}',
-            'endnote-w:sdt/w:sdtContent', 'endnote-w:smartTag{w:element=x}',
-            'footnote-w:hyperlink{w:anchor=x}/w:ins{w:id=9,w:author=A}',
-            'footnote-w:hyperlink{w:anchor=x}', 'footnote-w:ins{w:id=9,w:author=A}',
-            'footnote-w:moveTo{w:id=9,w:author=A}',
-            'footnote-w:sdt/w:sdtContent/w:ins{w:id=9,w:author=A}',
-            'footnote-w:sdt/w:sdtContent', 'footnote-w:smartTag{w:element=x}',
-        ],
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_keeps_the_note_of_a_reference_inside_another_element(
             self, parent, kind):
         document = Document()
@@ -216,9 +198,6 @@ class DescribeNotes(object):
         _add_note(first, kind, 'note a')
         assert _texts(document, kind) == ['note a', 'note b']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a paragraph in a table is not in document.paragraphs')
     def it_keeps_the_note_of_a_reference_in_a_table(self, kind):
         document = Document()
         paragraph = document.add_paragraph('a')
@@ -230,8 +209,6 @@ class DescribeNotes(object):
     @pytest.mark.parametrize('order', [
         (0, 1, 2), (1, 2, 0), (2, 1, 0), (1, 0, 2),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_keeps_the_notes_of_two_cells_apart(self, order, kind):
         document = Document()
         paragraphs = [document.add_paragraph()]
@@ -241,9 +218,6 @@ class DescribeNotes(object):
             _add_note(paragraphs[idx], kind, 'note %d' % idx)
         assert _texts(document, kind) == ['note 0', 'note 1', 'note 2']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a paragraph in a content control is not in document.paragraphs')
     def it_keeps_the_note_of_a_reference_in_a_content_control(self, kind):
         document = Document()
         first, second = document.add_paragraph(), document.add_paragraph()
@@ -254,9 +228,6 @@ class DescribeNotes(object):
         _add_note(first, kind, 'note a')
         assert _texts(document, kind) == ['note a', 'note b']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the ids are expected to be in the order of the text')
     def it_keeps_the_notes_of_paragraphs_that_moved(self, kind):
         document = Document()
         first, second = document.add_paragraph(), document.add_paragraph()
@@ -266,8 +237,6 @@ class DescribeNotes(object):
         _add_note(document.add_paragraph(), kind, 'note c')
         assert _texts(document, kind) == ['note b', 'note a', 'note c']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the new note takes the id of a separator')
     def it_keeps_the_ids_of_the_separators(self, kind):
         # w:settings refers to a separator by its id (17.11.9), and the
         # standard's own example uses 0 and 1
@@ -283,8 +252,6 @@ class DescribeNotes(object):
         assert len(set(ids)) == len(ids) == 4
         assert _texts(document, kind) == ['note a', 'note b']
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the notes are found by counting ids')
     def it_has_the_notes_in_the_order_of_their_references(self, kind):
         # a document converted from .doc has ids in another order, with gaps
         document = _document_with('{2},{6},{4}', kind)
@@ -293,16 +260,12 @@ class DescribeNotes(object):
         assert [note.id for note in _notes(document, kind)] == [2, 6, 4]
         assert len(_notes(document, kind)) == 3
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_leaves_out_the_separators(self, kind):
         document = Document()
         assert list(_notes(document, kind)) == []
         assert len(_notes(document, kind)) == 0
         assert len(_notes(document, kind)._element) == 2
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_leaves_out_a_deleted_note(self, kind):
         # Word can leave the note in the part when its reference is deleted
         document = Document()
@@ -319,8 +282,6 @@ class DescribeNotes(object):
         'w:del{w:id=9,w:author=A}', 'w:moveFrom{w:id=9,w:author=A}',
         'w:ins{w:id=9,w:author=A}/w:del{w:id=8,w:author=A}',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_leaves_out_a_note_whose_deletion_is_tracked(self, parent, kind):
         document = Document()
         paragraph = document.add_paragraph()
@@ -333,23 +294,17 @@ class DescribeNotes(object):
         assert _texts_of(_notes(document, kind)) == ['note b']
         assert _texts_of(_notes(paragraph, kind)) == ['note b']
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the notes are found by counting ids')
     def it_leaves_out_a_reference_to_a_note_that_is_not_there(self, kind):
         document = _document_with('{2},{4}', kind)
         _add_to_part(document, kind, 4)
         assert [note.id for note in _notes(document, kind)] == [4]
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the notes are found by counting ids')
     def it_has_a_note_with_two_references_once(self, kind):
         document = _document_with('{2},{2}', kind)
         _add_to_part(document, kind, 2)
         assert [note.id for note in _notes(document, kind)] == [2]
 
     @pytest.mark.parametrize('place', ['first', 'last'])
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the notes are found by counting ids')
     def it_gives_a_new_note_no_id_of_a_deleted_one(self, place, kind):
         document = Document()
         paragraphs = [document.add_paragraph(text) for text in 'abc']
@@ -367,8 +322,6 @@ class DescribeNotes(object):
         ids = [note.id for note in _notes(document, kind)._element.note_lst]
         assert len(set(ids)) == len(ids) == 6
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the notes are found by counting ids')
     def it_gives_a_missing_note_no_id_of_another(self, kind):
         document = _document_with('{2},{1}', kind)
         _add_to_part(document, kind, 1)
@@ -381,8 +334,6 @@ class DescribeNotes(object):
         with pytest.raises(IndexError):
             notes[missing]
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the notes are found by counting ids')
     def it_adds_no_part_to_read_a_paragraph_without_notes(self, kind):
         document = Document()
         before = len(document.part.rels)
@@ -398,8 +349,6 @@ class DescribeNotes(object):
             rel for rel in document.part.rels.values() if rel.reltype == reltype]
         assert len(parts) == 1
 
-    @pytest.mark.xfail(
-        raises=KeyError, reason='the style is looked up after the reference is added')
     def it_adds_a_note_to_a_document_without_the_style(self, kind):
         document = Document()
         style = document.styles['%s Text' % kind.capitalize()].element
@@ -703,9 +652,6 @@ class DescribeNoteProperties(object):
     @pytest.mark.parametrize('idx', [
         0, 1, 2,
     ])
-    @pytest.mark.fails_for(
-        but_not=['endnote-2', 'footnote-2'], raises=AssertionError,
-        reason='it changes the next section')
     def it_sets_the_number_format_of_the_section_of_the_paragraph(
             self, idx, kind):
         document = Document()
@@ -732,9 +678,6 @@ class DescribeNoteProperties(object):
         assert document.sections[0]._sectPr.endnote_number_format == 'upperLetter'
         assert document.settings.endnote_position == 'sectEnd'
 
-    @pytest.mark.xfail(
-        raises=ValueError,
-        reason='the notes read are not those that the text refers to')
     def it_adds_a_note_when_the_largest_id_is_used(self, kind):
         document = Document()
         _add_note(document.add_paragraph('a'), kind)
@@ -761,9 +704,6 @@ class DescribeNoteProperties(object):
         marks = getattr(document, kind + '_reference_marks')
         assert list(marks.values()) == ['2000000000']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the notes read are not those that the text refers to')
     def it_sets_the_number_format_of_the_section_that_the_paragraph_ends(
             self, kind):
         document = Document()
@@ -775,9 +715,6 @@ class DescribeNoteProperties(object):
         getattr(paragraph, 'add_%s' % kind)(num_format='upperLetter')
         assert _number_formats(document, kind) == ['upperLetter', last]
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the last section is used for a paragraph in a table')
     def it_sets_the_number_format_of_the_section_of_a_table(self, kind):
         document = Document()
         paragraph = document.add_table(1, 1).cell(0, 0).paragraphs[0]

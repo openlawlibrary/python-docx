@@ -316,22 +316,14 @@ register_element_cls('w:r',  CT_R)
 register_element_cls('w:t',  CT_Text)
 register_element_cls('w:fldChar', CT_FldChar)
 
-from .footnote import (
-    CT_FtnEnd,
-    CT_Footnotes
-)
-from .text.footnote_reference import CT_FtnEdnRef
+from .footnote import CT_Endnotes, CT_Footnotes, CT_FtnEdn  # noqa
+from .text.footnote_reference import CT_FtnEdnRef  # noqa
 register_element_cls('w:footnoteReference',  CT_FtnEdnRef)
-register_element_cls('w:footnote',           CT_FtnEnd)
+register_element_cls('w:footnote',           CT_FtnEdn)
 register_element_cls('w:footnotes',          CT_Footnotes)
-
-from .endnote import (
-    CT_FtnEdn,
-    CT_Endnotes
-)
-register_element_cls('w:endnoteReference',  CT_FtnEdnRef)
-register_element_cls('w:endnote',           CT_FtnEdn)
-register_element_cls('w:endnotes',          CT_Endnotes)
+register_element_cls('w:endnoteReference',   CT_FtnEdnRef)
+register_element_cls('w:endnote',            CT_FtnEdn)
+register_element_cls('w:endnotes',           CT_Endnotes)
 
 from .text.symbol import CT_Sym
 register_element_cls('w:sym', CT_Sym)
