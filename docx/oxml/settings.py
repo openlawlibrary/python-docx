@@ -46,10 +46,27 @@ class CT_Settings(BaseOxmlElement):
         "w:readModeInkLockDown", "w:smartTagType", "sl:schemaLibrary",
         "w:shapeDefaults", "w:doNotEmbedSmartTags", "w:decimalSymbol", "w:listSeparator"
     )
+    defaultTabStop = ZeroOrOne("w:defaultTabStop", successors=_tag_seq[39:])
     evenAndOddHeaders = ZeroOrOne("w:evenAndOddHeaders", successors=_tag_seq[48:])
     footnotePr = ZeroOrOne("w:footnotePr", successors=_tag_seq[79:])
     endnotePr = ZeroOrOne("w:endnotePr", successors=_tag_seq[80:])
     del _tag_seq
+
+    @property
+    def defaultTabStop_val(self):
+        """value of `w:defaultTabStop/@w:val` or |None| if not present."""
+        defaultTabStop = self.defaultTabStop
+        return None if defaultTabStop is None else defaultTabStop.val
+
+    @defaultTabStop_val.setter
+    def defaultTabStop_val(self, value):
+        if value is None:
+            self._remove_defaultTabStop()
+            return
+        new = self._new_defaultTabStop()
+        new.val = value  # raises on an invalid value, before any change
+        self._remove_defaultTabStop()
+        self._insert_defaultTabStop(new)
 
     @property
     def evenAndOddHeaders_val(self):

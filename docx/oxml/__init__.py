@@ -80,8 +80,9 @@ element_class_lookup.set_fallback(
     etree.ElementDefaultClassLookup(element=ChangeTrackingElement)
 )
 
-from .shared import CT_DecimalNumber, CT_OnOff, CT_String  # noqa
+from .shared import CT_DecimalNumber, CT_OnOff, CT_String, CT_TwipsMeasure  # noqa
 register_element_cls("w:evenAndOddHeaders", CT_OnOff)
+register_element_cls("w:defaultTabStop", CT_TwipsMeasure)
 register_element_cls("w:titlePg", CT_OnOff)
 register_element_cls("w:showingPlcHdr", CT_OnOff)
 

@@ -768,15 +768,50 @@ class DescribeListIndent(object):
         _add_tab_stops(paragraph, [(0.75, 'bar')])
         assert paragraph.norm_left_indent.inches == 0.5
 
-    @pytest.mark.parametrize('twips, expected', [(360, 0.25), (1440, 1.0)])
-    @_fails('the default tab stops are always 0.5 inch apart')
-    def it_uses_the_default_tab_stops_of_the_document(self, twips, expected):
+    @pytest.mark.parametrize('default, text, left, first_line, stops, expected', [
         # 17.15.1.25
+        (0.25, '\tx',    0,    0,    [],     0.25),
+        (1,    '\tx',    0,    0,    [],     1.0),
+        (1,    '\t\tx',  0,    0,    [],     2.0),
+        (0.3,  '\t\tx',  0,    0,    [],     0.6),
+        (0.3,  '\tx',    0.6,  0,    [],     0.9),
+        (0.3,  '\tx',    -0.4, 0,    [],     -0.3),
+        # indents are in hundredths of an inch: 0.708 inch is at 0.71
+        (0.236, '\tx',   0.708, 0,   [],     0.94),
+        # each tab goes on, also where a stop rounds down to the last one
+        (0.125, '\t\tx', 0,    0,    [],     0.25),
+        (0.125, '\t\t\tx', 0,  0,    [],     0.38),
+        # they go on after the last tab stop, and after the left indent of a
+        # hanging first line
+        (0.2,  '\t\tx',  0,    0,    [0.75], 0.8),
+        (0.2,  '\t\tx',  0.75, -0.5, [],     0.8),
+        # 0 turns them off
+        (0,    '\tx',    0.25, 0,    [],     0.25),
+        (0,    '\t\tx',  0,    0,    [0.75], 0.75),
+    ])
+    def it_uses_the_default_tab_stops_of_the_document(
+            self, default, text, left, first_line, stops, expected):
         document = Document()
-        (stop,) = document.settings.element.xpath('w:defaultTabStop')
-        stop.set('{%s}val' % stop.nsmap['w'], str(twips))
-        paragraph = document.add_paragraph('\tx')
+        document.settings.default_tab_stop = Inches(default)
+        paragraph = document.add_paragraph(text)
+        paragraph.paragraph_format.left_indent = Inches(left)
+        paragraph.paragraph_format.first_line_indent = Inches(first_line)
+        _add_tab_stops(paragraph, stops)
         assert paragraph.norm_left_indent.inches == expected
+
+    @pytest.mark.parametrize('place', ['header', 'footnote', 'cell'])
+    def it_uses_them_outside_the_body_too(self, place):
+        document = Document()
+        document.settings.default_tab_stop = Inches(0.25)
+        if place == 'header':
+            paragraph = document.sections[0].header.paragraphs[0]
+        elif place == 'footnote':
+            paragraph = document.add_paragraph().add_footnote().add_paragraph()
+        else:
+            paragraph = document.add_table(1, 1).cell(0, 0).paragraphs[0]
+        paragraph.style = 'Normal'
+        paragraph.text = '\tx'
+        assert paragraph.norm_left_indent.inches == 0.25
 
 
 def _add_list(document, levels, starts=None, overrides='', id_=90):

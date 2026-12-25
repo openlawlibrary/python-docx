@@ -4,7 +4,7 @@
 
 from __future__ import absolute_import, division, print_function, unicode_literals
 
-from docx.shared import ElementProxy
+from docx.shared import ElementProxy, Inches
 
 
 class Settings(ElementProxy):
@@ -14,6 +14,20 @@ class Settings(ElementProxy):
     """
 
     __slots__ = ()
+
+    @property
+    def default_tab_stop(self):
+        """|Length| between two default tab stops: 0.5 inch if it is not set.
+
+        Read/write. |None| removes the setting. With 0 there are no default tab
+        stops.
+        """
+        value = self._element.defaultTabStop_val
+        return Inches(0.5) if value is None else value
+
+    @default_tab_stop.setter
+    def default_tab_stop(self, value):
+        self._element.defaultTabStop_val = value
 
     @property
     def odd_and_even_pages_header_footer(self):
