@@ -205,8 +205,6 @@ class DescribeTable_width(object):
         '<w:tblW w:w="4000" w:type="pct"/>',
         '',
     ])
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='a change of autofit changes the cell widths')
     def it_stays_when_autofit_is_changed(self, width, value):
         # Word does, with "Automatically resize to fit contents"
         table = _table(_row('a'), width)
@@ -216,7 +214,6 @@ class DescribeTable_width(object):
             _row('a'), width + '<w:tblLayout w:type="%s"/>' % (
                 'autofit' if value else 'fixed'))._tbl.xml
 
-    @pytest.mark.xfail(raises=TypeError, reason='None is written as a value')
     def it_can_be_removed(self):
         table = _table(_row('a'), '<w:tblW w:w="1440" w:type="dxa"/>')
         table.width = None
@@ -235,7 +232,6 @@ class DescribeCell_width(object):
             '<w:tcW w:w="2880" w:type="dxa"/><w:vAlign w:val="top"/>'
         ))._tbl.xml
 
-    @pytest.mark.xfail(raises=TypeError, reason='None is written as a value')
     def it_can_be_removed(self):
         table = _table(_row_of_one_cell('<w:tcW w:w="1440" w:type="dxa"/>'))
         table.cell(0, 0).width = None
@@ -291,18 +287,12 @@ class DescribeTable_autofit(object):
     """
 
     @pytest.mark.parametrize('value', [True, False])
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='a width gets the unit "dxa" and keeps its number')
     def it_can_be_set_if_a_cell_has_no_width(self, value):
         table = _table(_row('a', 'b'))
         table.autofit = value
         assert table.autofit is value
         assert [cell.width for cell in table.rows[0].cells] == [None, None]
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a width gets the unit "dxa" and keeps its number')
     def it_is_turned_on_by_any_true_value(self):
         table = _table('')
         table.autofit = 1
@@ -317,9 +307,6 @@ class DescribeTable_autofit(object):
         ('0', 'nil'),
     ])
     @pytest.mark.parametrize('value', [True, False])
-    @pytest.mark.fails_for(
-        but_not=['False-1440-dxa', 'True-0-auto'], raises=AssertionError,
-        reason='the width of each cell is changed too')
     def it_keeps_the_width_of_each_cell(self, value, w, type_):
         # Word does, with "Automatically resize to fit contents"
         table = _table(_row_of_one_cell(
