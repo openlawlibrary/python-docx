@@ -17,6 +17,7 @@ from docx.oxml.ns import nsdecls, qn
 from docx.oxml.numbering import CT_AbstractNum, CT_Num, CT_Numbering
 
 from ..unitutil.memory import class_state, no_cycle_collector
+from ..unitutil.numbering import add_abstractNum
 
 
 class DescribeCT_Numbering(object):
@@ -52,7 +53,7 @@ class DescribeCT_Numbering(object):
     def it_counts_again_after_forget_list_items(self):
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
             '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
             '</w:lvl></w:abstractNum>' % nsdecls('w')
@@ -77,7 +78,7 @@ class DescribeCT_Numbering(object):
     def it_finds_a_num_that_was_added_after_a_count(self):
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
             '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
             '</w:lvl></w:abstractNum>' % nsdecls('w')
@@ -166,7 +167,7 @@ class DescribeCT_Numbering(object):
     def it_numbers_a_paragraph_in_a_style_that_was_added_after_a_count(self):
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
             '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
             '</w:lvl></w:abstractNum>' % nsdecls('w')
@@ -200,12 +201,12 @@ class DescribeCT_Numbering(object):
         lvl0_numFmt, lvl1_text, lvl1_isLgl, expected_labels = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="90">'
             '  <w:lvl w:ilvl="0"><w:start w:val="2030"/>'
             '    <w:numFmt w:val="%s"/><w:lvlText w:val="2030"/></w:lvl>'
-            '  <w:lvl w:ilvl="1"><w:start w:val="1"/>%s'
-            '    <w:numFmt w:val="decimal"/><w:lvlText w:val="%s"/></w:lvl>'
+            '  <w:lvl w:ilvl="1"><w:start w:val="1"/>'
+            '    <w:numFmt w:val="decimal"/>%s<w:lvlText w:val="%s"/></w:lvl>'
             '</w:abstractNum>' % (nsdecls('w'), lvl0_numFmt, lvl1_isLgl, lvl1_text)
         ))
         numbering.append(parse_xml(
@@ -236,7 +237,7 @@ class DescribeCT_Numbering(object):
         lvl0_xml, lvl1_numFmt, expected_labels = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91">'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>%s</w:lvl>'
             '  <w:lvl w:ilvl="1"><w:start w:val="1"/>'
@@ -325,18 +326,18 @@ class DescribeCT_Numbering(object):
         numbering = document.part.numbering_part.element
         for abstractNum_id, restarts in ((91, ('', '')), (92, ('', '')),
                                          (93, ('0', '1'))):
-            numbering.append(parse_xml(
+            add_abstractNum(numbering, parse_xml(
                 '<w:abstractNum %s w:abstractNumId="%d">'
                 '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
                 '    <w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/></w:lvl>'
-                '  <w:lvl w:ilvl="1"><w:start w:val="1"/>%s'
-                '    <w:numFmt w:val="lowerLetter"/><w:lvlText w:val="(%%2)"/></w:lvl>'
-                '  <w:lvl w:ilvl="2"><w:start w:val="1"/>%s'
-                '    <w:numFmt w:val="lowerRoman"/><w:lvlText w:val="(%%3)"/></w:lvl>'
+                '  <w:lvl w:ilvl="1"><w:start w:val="1"/>'
+                '    <w:numFmt w:val="lowerLetter"/>%s<w:lvlText w:val="(%%2)"/></w:lvl>'
+                '  <w:lvl w:ilvl="2"><w:start w:val="1"/>'
+                '    <w:numFmt w:val="lowerRoman"/>%s<w:lvlText w:val="(%%3)"/></w:lvl>'
                 '</w:abstractNum>' % ((nsdecls('w'), abstractNum_id) + tuple(
                     '<w:lvlRestart w:val="%s"/>' % r if r else '' for r in restarts))
             ))
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="94">'
             '  <w:multiLevelType w:val="singleLevel"/>'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
@@ -375,12 +376,12 @@ class DescribeCT_Numbering(object):
         document = Document()
         numbering = document.part.numbering_part.element
         for abstractNum_id in (91, 92):
-            numbering.append(parse_xml(
+            add_abstractNum(numbering, parse_xml(
                 '<w:abstractNum %s w:abstractNumId="%d">'
                 '  <w:numStyleLink w:val="Numbered"/>'
                 '</w:abstractNum>' % (nsdecls('w'), abstractNum_id)
             ))
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="93">'
             '  <w:styleLink w:val="Numbered"/>'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
@@ -418,7 +419,7 @@ class DescribeCT_Numbering(object):
         overrides, levels, expected_labels = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91">'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
             '    <w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/></w:lvl>'
@@ -455,7 +456,7 @@ class DescribeCT_Numbering(object):
         paragraphs, expected_labels = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91">'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
             '    <w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/></w:lvl>'
@@ -500,7 +501,7 @@ class DescribeCT_Numbering(object):
         startOverrides, paragraphs, expected_labels = request.param
         document = Document()
         numbering = document.part.numbering_part.element
-        numbering.append(parse_xml(
+        add_abstractNum(numbering, parse_xml(
             '<w:abstractNum %s w:abstractNumId="91">'
             '  <w:lvl w:ilvl="0"><w:start w:val="1"/>'
             '    <w:numFmt w:val="%s"/><w:lvlText w:val="%%1."/></w:lvl>'
@@ -538,7 +539,7 @@ def _document_with_a_list(items):
     """
     document = Document()
     numbering = document.part.numbering_part.element
-    numbering.append(parse_xml(
+    add_abstractNum(numbering, parse_xml(
         '<w:abstractNum %s w:abstractNumId="91"><w:lvl w:ilvl="0">'
         '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%%1."/>'
         '</w:lvl></w:abstractNum>' % nsdecls('w')
