@@ -9,6 +9,7 @@ specialized ones like structured document tags.
 from __future__ import absolute_import, print_function
 from collections import OrderedDict
 
+from .oxml.shared import check_not_linked
 from .oxml.table import CT_Tbl
 from .shared import Parented
 from docx.bookmark import BookmarkParent
@@ -34,6 +35,8 @@ class BlockItemContainer(Parented, BookmarkParent):
         If paragraph is part of numbered list then ``prev_p`` (previous para)
         and ``ilvl``(indentation level) should be specified.
         """
+        if text:
+            check_not_linked(self._element)
         paragraph = self._add_paragraph()
         if text:
             paragraph.add_run(text)

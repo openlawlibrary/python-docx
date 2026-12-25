@@ -976,9 +976,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
     ])
     @pytest.mark.parametrize('namespace', [
         nsmap['w'], 'http://schemas.microsoft.com/office/word/2012/wordml'])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_changes_them_only_with_force(self, namespace, edit, expected):
         body = self._body()
         body.xpath('.//w:dataBinding')[0].tag = '{%s}dataBinding' % namespace
@@ -1000,9 +997,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         lambda run: run.add_break(),
         lambda run: run.add_symbol('F0B0', 'Symbol'),
     ])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_does_not_change_a_run_in_them(self, edit):
         body = self._body()
         before = body.xml
@@ -1017,9 +1011,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         run.text = text
         assert len(run._r.xpath('ancestor::w:sdt//w:dataBinding')) == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_unlinks_all_the_controls_around_the_text(self):
         body = element(
             'w:body/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/w:p/'
@@ -1043,9 +1034,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         lambda document, cell: cell.paragraphs[0].replace_chars(
             ('q', 'x'), ('b', 'x')),
     ])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_changes_nothing_in_a_table_in_them(self, edit):
         document = Document()
         table = document.add_table(1, 1)
@@ -1063,9 +1051,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         assert document.element.xml == before
         assert paragraph.add_run().text == ''
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_does_not_split_them_between_two_runs(self):
         body = element(
             'w:body/w:p/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
@@ -1073,9 +1058,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         with pytest.raises(ValueError):
             Paragraph(body[0], None).split(1)
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_does_not_clear_a_control(self):
         document = Document()
         document.element.body.insert(0, element(
@@ -1115,9 +1097,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
             p.replace_text('a', 'x', force)),
     ])
     @pytest.mark.parametrize('content', ['', '/w:r/w:t"ab"'])
-    @pytest.mark.fails_for(
-        but_not=['-<lambda>1'], raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_does_not_change_a_paragraph_in_them(self, content, edit):
         body = element(
             'w:body/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
@@ -1131,9 +1110,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
             edit(paragraph, force=True)
             assert not body.xpath('.//w:dataBinding')
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_changes_them_after_the_document_unlinks_its_controls(self):
         document = Document()
         document.element.body.insert(0, self._body()[0])

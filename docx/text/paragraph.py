@@ -19,7 +19,8 @@ from .run import Run
 from .hyperlink import Hyperlink
 from ..shared import Parented, Length, find_containing_document, lazyproperty, Inches, Pt
 from ..oxml.ns import nsmap, qn
-from ..oxml.shared import allow_edit
+from ..oxml.shared import (
+    allow_edit, check_not_linked, linked_controls, unlink_controls)
 from ..oxml.text.hyperlink import CT_Hyperlink
 from ..oxml.text.paragraph import IN_FIELD
 from docx.bookmark import BookmarkParent
@@ -129,6 +130,7 @@ class Paragraph(Parented, BookmarkParent):
         of a bookmark. It is a URL if it has one of the characters ``: / \\ ? #``,
         which Word does not allow in the name of a bookmark.
         """
+        check_not_linked(self._p)
         if any(char in reference for char in ':/\\?#'):
             # Store the URL as a relationship of the part that holds this
             # paragraph, e.g. the footnotes part for a footnote.
@@ -145,6 +147,8 @@ class Paragraph(Parented, BookmarkParent):
         return (``\\r``) characters, each of which is converted to a line
         break.
         """
+        if text:
+            check_not_linked(self._p)
         r = self._p.add_r()
         run = Run(r, self)
         if text:
@@ -170,6 +174,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         # TODO: Add support for SdtType and locked property
         from docx.sdt import SdtBase
+        check_not_linked(self._p)
 
         def apply_run_formatting(rPr, style='Normal', bold=False, italic=False, underline=False):
             if style != 'Normal':
@@ -243,6 +248,7 @@ class Paragraph(Parented, BookmarkParent):
         Return this same paragraph after removing all its content.
         Paragraph-level formatting, such as style, is preserved.
         """
+        check_not_linked(self._p)
         self._p.clear_content()
         return self
 
@@ -296,6 +302,8 @@ class Paragraph(Parented, BookmarkParent):
         text in a single run. If *style* is provided, that style is assigned
         to the new paragraph.
         """
+        if text:
+            check_not_linked(self._p)
         paragraph = self._insert_paragraph_before()
         if text:
             paragraph.add_run(text)
@@ -316,6 +324,8 @@ class Paragraph(Parented, BookmarkParent):
         or an unknown symbol. With *force*, all the fields or the unknown
         symbols of the paragraph become plain text instead, but a field that
         goes on in another paragraph stays a field, across the new ones too.
+        A content control that shows data from elsewhere cannot be cut either:
+        see ``replace_text``.
 
         Returns: new splitted paragraphs.
 
@@ -338,8 +348,10 @@ class Paragraph(Parented, BookmarkParent):
 
     def _check_can_split_at(self, positions, force):
         """
-        Raise |ValueError| if one of the *positions* is inside a field or a
-        symbol, or turn them into plain text if *force* is true.
+        Raise |ValueError| if one of the *positions* is inside a field, a
+        symbol or a content control that shows data from elsewhere. If *force*
+        is true, turn fields and symbols into plain text, and unlink the
+        control from its data.
         """
         self._p.allow_edit_at(positions, force)
         in_field = [
@@ -347,6 +359,8 @@ class Paragraph(Parented, BookmarkParent):
             if self._p.run_to_split(position)[2]]
         allow_edit(
             force, in_field, IN_FIELD, self._p.flatten_fields)
+        for position in positions:
+            unlink_controls(self._p.linked_controls_cut_at(position), force)
 
     def _split_at(self, position):
         # only a field that goes on in another paragraph can be there now, and
@@ -362,6 +376,7 @@ class Paragraph(Parented, BookmarkParent):
 
     def remove(self):
         """Removes this paragraph from its container."""
+        check_not_linked(self._p)
         self._p.getparent().remove(self._p)
         self._forget_list_items()
 
@@ -383,7 +398,7 @@ class Paragraph(Parented, BookmarkParent):
         do not count the list number, which is no part of the runs. Raises
         |ValueError| when there is no such text, or when a position is inside
         a symbol, which becomes plain text with *force*. See ``replace_text``
-        for the text of a field.
+        for the text of a field or a content control.
         """
         length = len(self.run_text)
         end = length if end == -1 else end
@@ -639,11 +654,14 @@ class Paragraph(Parented, BookmarkParent):
     def insert_text(self, position, new_text, force=False):
         """
         Inserts text at a given position in ``run_text``, which does not have
-        the list number. Text next to a complex field goes outside it. Raises |ValueError| when the position is inside a field,
+        the list number. Text next to a complex field goes outside it.
+        Raises |ValueError| when the position is inside a field,
         because the next update of the field would remove the text. With
         *force*, all the fields of the paragraph become plain text instead,
         but the text goes into a field that goes on in another paragraph. The
-        same goes for a position inside an unknown symbol.
+        same goes for a position inside an unknown symbol. See
+        ``replace_text`` for content controls: text right after one counts as
+        text in it.
         """
         if not new_text:
             return self
@@ -653,6 +671,8 @@ class Paragraph(Parented, BookmarkParent):
         allow_edit(
             force, target and target[2], IN_FIELD, self._p.flatten_fields)
         target = self._p.run_to_insert(position)
+        unlink_controls(
+            linked_controls(target[0] if target else self._p), force)
         r, offset, _ = target or (self.add_run()._r, 0, False)
         r.insert_text(offset, new_text)
         return self
@@ -665,13 +685,18 @@ class Paragraph(Parented, BookmarkParent):
         change. New text of another length goes to the run where the first of
         them is.
 
-        Raises |ValueError| when a part of the result of a complex field
-        changes, such as a cross-reference, because Word would undo it. With
-        *force*, all the fields of the paragraph become plain text. A field
-        that goes with all its text is no such part.
+        Raises |ValueError| when Word would undo a change, because the text
+        comes from elsewhere:
+
+        * a part of the result of a complex field, such as a cross-reference.
+          With *force*, all the fields of the paragraph become plain text,
+          except one that goes on in another paragraph. A field that goes with
+          all its text is no such part, unless the new text still has it.
+        * a content control that shows data from elsewhere, such as the title
+          of the document. With *force*, it loses its link to the data.
 
         For all the edits of a document that will not be saved, call
-        ``flatten_fields`` of the document first.
+        ``flatten_fields`` and ``unlink_controls`` of the document first.
         """
         if not new_text:
             raise ValueError('there is no new text')

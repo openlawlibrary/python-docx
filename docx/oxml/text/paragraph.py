@@ -10,7 +10,8 @@ from itertools import takewhile
 from .run import (
     changed_characters, shows_content, shows_nothing, surrounded_hyphens)
 from ..ns import qn
-from ..shared import DELETED, allow_edit, iter_runs
+from ..shared import (
+    DELETED, allow_edit, iter_runs, linked_controls, unlink_controls)
 from ..xmlchemy import (
     BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
 )
@@ -291,7 +292,7 @@ class CT_P(BaseOxmlElement):
         Whether this paragraph has something in it that can make an edit raise
         for a part of the text only.
         """
-        return next(self.iter(_FLDCHAR), None) is not None
+        return next(self.iter(_FLDCHAR, _SDT), None) is not None
 
     def flatten_fields(self):
         """
@@ -324,7 +325,7 @@ class CT_P(BaseOxmlElement):
         """
         Raise |ValueError| if Word would undo a change that ``replace_ranges``
         makes for *ranges*, or make it possible if *force* is true: the text
-        is in a field.
+        is in a field, or in a content control that shows data from elsewhere.
         Return the *ranges* it replaces, the contents of the runs and the
         characters that change.
         """
@@ -332,6 +333,8 @@ class CT_P(BaseOxmlElement):
         if self.is_field_cut(contents, changes):
             allow_edit(force, True, IN_FIELD, self.flatten_fields)
             ranges, contents, changes = self._changes_for(ranges)
+        for r, content, start in _changed_runs(contents, changes):
+            unlink_controls(linked_controls(r), force)
         return ranges, contents, changes
 
     def _changes_for(self, ranges):
@@ -604,6 +607,18 @@ class CT_P(BaseOxmlElement):
                 depth = depth_after
         raise ValueError('no text after position %d' % position)
 
+    def linked_controls_cut_at(self, position):
+        """
+        The content controls that show data from elsewhere and that a split at
+        *position* in the text would cut.
+        """
+        r, offset, _ = self.run_to_split(position)
+        return [
+            sdt for sdt in linked_controls(r)
+            if offset or sdt not in self.iterdescendants() or any(
+                run.text for run in takewhile(
+                    lambda run: run is not r, iter_runs(sdt)))]
+
     def split_before(self, r):
         """
         Move the run *r* and all the content after it to a new ``<w:p>``
@@ -625,6 +640,7 @@ class CT_P(BaseOxmlElement):
                 break
         parent = first.getparent()
         moved = [first] + list(first.itersiblings())
+        unlink_controls(linked_controls(first), force=True)
         while True:
             second = _second_part_of(parent)
             second.extend(moved)
@@ -804,8 +820,7 @@ def _changed_runs(contents, changes):
 def _second_part_of(element):
     """
     Return a new element with the attributes and the properties of *element*,
-    without what no two elements can share: an id, and the link of a content
-    control to the data that it shows.
+    without the ids that no two elements can share.
     """
     second = element.makeelement(element.tag, {
         name: value for name, value in element.attrib.items()
@@ -813,9 +828,8 @@ def _second_part_of(element):
     for child in element:
         if child.tag in _PROPERTIES:
             second.append(deepcopy(child))
-    for tag in ('w:id', 'w:dataBinding'):
-        for child in second.findall('%s/%s' % (qn('w:sdtPr'), qn(tag))):
-            child.getparent().remove(child)
+    for id_ in second.findall('%s/%s' % (qn('w:sdtPr'), qn('w:id'))):
+        id_.getparent().remove(id_)
     return second
 
 
