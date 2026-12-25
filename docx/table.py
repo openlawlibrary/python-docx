@@ -331,6 +331,7 @@ class _Cell(BlockItemContainer):
         """
         tc, tc_2 = self._tc, other_cell._tc
         merged_tc = tc.merge(tc_2)
+        self._forget_list_items()
         return _Cell(merged_tc, self._parent)
 
     @property
@@ -370,6 +371,7 @@ class _Cell(BlockItemContainer):
         p = tc.add_p()
         r = p.add_r()
         r.text = text
+        self._forget_list_items()
 
     @property
     def text_direction(self):
