@@ -60,23 +60,18 @@ class DescribeCustomProperties(object):
         ('false', False),
         ('true', True),
     ])
-    @pytest.mark.fails_for(
-        cases=['true-True'], raises=AssertionError, reason='only "1" is read as true')
     def it_reads_each_form_of_a_bool(
             self, custom_properties_default, text, expected):
         # 22.4.2.3: an XML Schema boolean; the example in 15.2.12.2 has "false"
         custom_properties_default.lookup('CustomPropBool')[0].text = text
         assert custom_properties_default['CustomPropBool'] is expected
 
-    @pytest.mark.xfail(raises=AssertionError, reason='it is written as an integer')
     def it_can_have_a_number_with_a_fraction(self, custom_properties_default):
         custom_properties_default['A'] = 2.5
         assert custom_properties_default['A'] == 2.5
         # 22.4.2.24: an 8-byte real number
         assert _type(custom_properties_default, 'A') == 'r8'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='it is written as an i4, which has 32 bits')
     def it_writes_a_large_number_in_a_type_that_holds_it(
             self, custom_properties_default):
         custom_properties_default['A'] = 2 ** 40
@@ -87,8 +82,6 @@ class DescribeCustomProperties(object):
     @pytest.mark.parametrize('name', [
         'CustomPropInt', 'CustomPropBool',
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, ValueError), reason='the old type is kept')
     def it_can_change_a_property_to_text(
             self, custom_properties_default, name):
         custom_properties_default[name] = 'text'
@@ -102,8 +95,6 @@ class DescribeCustomProperties(object):
         ids = [prop.get('pid') for prop in custom_properties_default._element]
         assert ids == ['2', '3', '4', '5', '6']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the id is the number of properties plus one')
     def it_gives_a_new_property_an_id_that_is_not_used(
             self, custom_properties_default):
         # 22.3.2.2: the id "uniquely relates" the property
@@ -117,9 +108,6 @@ class DescribeCustomProperties(object):
 
     @pytest.mark.parametrize('value', [
         object(), 'bad\x0b', float('nan'), float('inf')])
-    @pytest.mark.fails_for(
-        but_not=['nan'], raises=(AssertionError, OverflowError),
-        reason='the property is added before its value is checked')
     def it_adds_no_property_if_the_value_cannot_be_stored(
             self, custom_properties_default, value):
         with pytest.raises((TypeError, ValueError)):
@@ -134,15 +122,12 @@ class DescribeCustomProperties(object):
         ('CustomPropInt',    2.5),
         ('CustomPropInt',    True),
     ])
-    @pytest.mark.xfail(raises=AssertionError, reason='the old type is kept')
     def it_can_change_the_type_of_a_property(
             self, custom_properties_default, name, value):
         custom_properties_default[name] = value
         actual = custom_properties_default[name]
         assert (type(actual), actual) == (type(value), value)
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='a custom property does not keep its type')
     def it_raises_for_a_number_that_its_type_cannot_hold(
             self, custom_properties_default):
         with pytest.raises(ValueError, match='more digits'):
@@ -150,8 +135,6 @@ class DescribeCustomProperties(object):
         assert 'A' not in custom_properties_default
 
     @pytest.mark.parametrize('name', [None, 'bad\x0b'])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='a custom property does not keep its type')
     def it_adds_no_property_if_its_name_cannot_be_stored(
             self, custom_properties_default, name):
         before = len(custom_properties_default)
@@ -162,9 +145,6 @@ class DescribeCustomProperties(object):
     @pytest.mark.parametrize('value, type_', [
         (2 ** 31 - 1, 'i4'), (2 ** 31, 'r8'),
         (-2 ** 31, 'i4'), (-2 ** 31 - 1, 'r8')])
-    @pytest.mark.fails_for(
-        cases=['-2147483649-r8', '2147483648-r8'], raises=AssertionError,
-        reason='a custom property does not keep its type')
     def it_writes_an_i4_up_to_its_limits(
             self, custom_properties_default, value, type_):
         custom_properties_default['A'] = value
@@ -192,9 +172,6 @@ class DescribeCustomProperties(object):
         ('r4',  '2.5',           2.5),
         ('decimal', '2.5',       2.5),
     ])
-    @pytest.mark.fails_for(
-        but_not=['i4--5--5'], raises=AssertionError,
-        reason='a custom property does not keep its type')
     def it_reads_each_type_of_number(
             self, custom_properties_blank, type_, text, expected):
         # 22.4.2: the types whose schema type is a number
