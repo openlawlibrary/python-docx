@@ -5,6 +5,8 @@
 from __future__ import absolute_import, division, print_function, unicode_literals
 
 from .blkcntnr import BlockItemContainer
+from collections import OrderedDict
+
 from docx.bookmark import Bookmarks
 from .enum.section import WD_SECTION
 from .enum.text import WD_BREAK
@@ -329,3 +331,29 @@ class _Body(BlockItemContainer):
         """
         self._body.clear_content()
         return self
+
+    @property
+    def sdts_all(self):
+        """
+        The controls in the headers and footers of the document, then those
+        in the body, by name.
+        """
+        sdts = OrderedDict()
+        for section in self._parent.sections:
+            for hdr_ftr in (
+                    section.header, section.first_page_header,
+                    section.even_page_header, section.footer,
+                    section.first_page_footer, section.even_page_footer):
+                # to read one that is not there would add it
+                if hdr_ftr.is_linked_to_previous:
+                    continue
+                try:
+                    part = hdr_ftr.part
+                except KeyError:
+                    # a damaged file: the part is not there
+                    continue
+                # or it is another part, such as the web settings
+                if hasattr(part, 'element'):
+                    sdts.update(hdr_ftr.sdts_all)
+        sdts.update(super(_Body, self).sdts_all)
+        return sdts
