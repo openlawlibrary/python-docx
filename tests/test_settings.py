@@ -35,8 +35,6 @@ class DescribeSettings(object):
 
     @pytest.mark.parametrize('name, value', [
         ('footnote_position', 'beneathText'), ('endnote_position', 'sectEnd')])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the numbers of the notes are not those of Word')
     def it_can_set_and_remove_the_position_of_the_notes(self, name, value):
         settings = Settings(element('w:settings'))
         setattr(settings, name, value)

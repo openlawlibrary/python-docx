@@ -70,6 +70,8 @@ class CT_Sym(BaseOxmlElement):
         """
         Returns the symbol value if the font is supported otherwise returns the Unicode value with a warning.
         """
+        if self.char is None:
+            return ''
         try:
             symbol = font_to_char_map[self.font][self.char.upper()]
         except KeyError:

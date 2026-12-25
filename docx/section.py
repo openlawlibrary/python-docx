@@ -137,6 +137,8 @@ class Section(object):
     def footnote_number_format(self):
         """The number format property for the |Footnotes|.
 
+        This is the format that the section itself sets: the settings of the
+        document can have another, which Word then uses.
         Read/write. |'decimal'| if no setting is present in the XML.
         """
         return self._sectPr.footnote_number_format
@@ -149,7 +151,7 @@ class Section(object):
     def footnote_numbering_restart_location(self):
         """The number restart location property for the |Footnotes|.
 
-        If the value is not |'continuous'| then the footnote number start value property is set to |1|.
+        A new value does not change the start value.
         Read/write. |'continuous'| if no setting is present in the XML.
         """
         return self._sectPr.footnote_numbering_restart_location
@@ -162,8 +164,9 @@ class Section(object):
     def footnote_numbering_start_value(self):
         """The number start value property for the |Footnotes|.
 
-        If the value is not |1| then footnote number restart position property is set to |continuous|.
-        Read/write. |1| if no setting is present in the XML.
+        Without a restart, Word adds it to the count of the notes so far: with
+        5, the third note of the document shows 7.
+        Read/write. |1| if no setting is present in the XML. |None| removes it.
         """
         return self._sectPr.footnote_numbering_start_value
 
