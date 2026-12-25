@@ -60,7 +60,10 @@ class Describe_format_note_number(object):
         (3, 'upperLetter', 'C'),
         (5, 'chicago', '**'),
         (4, 'chicago', '§'),
-        (7, 'ordinalText', '7'),
+        # Word shows this
+        pytest.param(7, 'ordinalText', 'Seventh', marks=pytest.mark.xfail(
+            strict=True, raises=AssertionError,
+            reason='there is no text for this format')),
     ])
     def it_formats_the_number_as_word_does(self, number, number_format, expected):
         assert format_note_number(number, number_format) == expected
