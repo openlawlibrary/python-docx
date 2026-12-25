@@ -207,7 +207,8 @@ class Paragraph(Parented, BookmarkParent):
 
         sdtPr.name = tag_name
         sdtPr.alias_val = alias_name
-        sdtPr.temp_val = temporary
+        if temporary in (True, 'true'):
+            sdtPr._add_temporary()
 
         sdtContent = sdt._add_sdtContent()
 
@@ -222,7 +223,7 @@ class Paragraph(Parented, BookmarkParent):
             t = r._add_t()
             t.text = text
 
-        self._p.append(sdt)
+        self._p._insert_sdt(sdt)
         return SdtBase(sdt, self)
 
     @property

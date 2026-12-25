@@ -25,7 +25,8 @@ class BookmarkParent(object):
 
     def start_bookmark(self, name):
         """Starts bookmark at current element."""
-        starts = _DocumentBookmarkFinder(self.part).bookmark_starts
+        document_part = self.part.package.main_document_part
+        starts = _DocumentBookmarkFinder(document_part).bookmark_starts
         if name in [start.name for start in starts]:
             raise KeyError("Bookmark name already present in document.")
 

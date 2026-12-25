@@ -367,20 +367,17 @@ class DescribeNotes(object):
         assert getattr(run, '%s_reference_ids' % kind) == [3, 2]
         assert getattr(run, '%s_reference_ids' % other) == []
 
-    @_fails('the element of a note only knows paragraphs', AttributeError)
     def it_reads_a_table_in_a_note(self, kind):
         note = _add_note(Document().add_paragraph('a'), kind)
         note._element.append(element(
             'w:tbl/(w:tblPr,w:tblGrid/w:gridCol,w:tr/w:tc/w:p)'))
         assert len(note.tables) == 1
 
-    @_fails('the element of a note only knows paragraphs', AttributeError)
     def it_adds_a_table_to_a_note(self, kind):
         note = _add_note(Document().add_paragraph('a'), kind)
         note.add_table(1, 2, 914400)
         assert len(note._element.xpath('w:tbl/w:tr/w:tc')) == 2
 
-    @_fails('the element is added at the end of its parent', AttributeError)
     def it_adds_a_content_control_to_a_note(self, kind):
         note = _add_note(Document().add_paragraph('a'), kind)
         note.add_sdt('x').add_paragraph('in the control')
