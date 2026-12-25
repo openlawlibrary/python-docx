@@ -82,13 +82,7 @@ class DescribeSymbol(object):
         # Word shows the same character for both in Symbol and Wingdings.
         assert _paragraph(_symbol(font, char)).text == expected
 
-    @pytest.mark.parametrize('sym', [
-        pytest.param('<w:sym/>', marks=_fails(
-            'w:char is taken as required', TypeError)),
-        pytest.param('<w:sym w:font="Symbol"/>', marks=_fails(
-            'w:char is taken as required', AttributeError)),
-    ])
-    @pytest.mark.filterwarnings('ignore:Symbol')
+    @pytest.mark.parametrize('sym', ['<w:sym/>', '<w:sym w:font="Symbol"/>'])
     def it_can_have_no_code(self, sym):
         # w:char is optional in CT_Sym
         paragraph = _paragraph(_run('a') + '<w:r>%s</w:r>' % sym)

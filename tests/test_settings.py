@@ -33,6 +33,15 @@ class DescribeSettings(object):
 
         assert settings_elm.xml == expected_xml
 
+    @pytest.mark.parametrize('name, value', [
+        ('footnote_position', 'beneathText'), ('endnote_position', 'sectEnd')])
+    def it_can_set_and_remove_the_position_of_the_notes(self, name, value):
+        settings = Settings(element('w:settings'))
+        setattr(settings, name, value)
+        assert getattr(settings, name) == value
+        setattr(settings, name, None)
+        assert getattr(settings, name) is None
+
     @pytest.mark.parametrize('kind, value', [
         ('footnote', 'beneathText'), ('endnote', 'sectEnd')])
     def it_puts_the_position_of_the_notes_before_the_separators(
