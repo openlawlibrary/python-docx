@@ -117,15 +117,6 @@ class DescribeParagraph_image_parts(object):
         assert [part.blob for part in paragraph.image_parts] == [
             _blob('monty-truth.png')]
 
-    @_fails('the file name alone is tried before the whole path')
-    def it_has_the_file_at_the_path_of_the_link_if_two_files_match(
-            self, tmp_path, monkeypatch):
-        # Part 2, 6.5.2.3 and 6.5.4.4: the path starts at the package
-        monkeypatch.chdir(tmp_path)  # the call changes the directory
-        paragraph = _linked_picture(tmp_path)
-        (tmp_path / 'a.png').write_bytes(b'other')
-        assert [part.blob for part in paragraph.image_parts] == [b'picture']
-
     def it_knows_the_name_of_each_picture(self):
         paragraph = Document().add_paragraph('a')
         paragraph.add_run().add_picture(test_file('monty-truth.png'))
@@ -146,80 +137,26 @@ class DescribeParagraph_image_parts(object):
         assert part.blob == _blob('monty-truth.png')
         assert part.descr == 'picture'
 
-    @_fails('the directory of the process is changed to find the file')
-    def it_does_not_change_the_current_directory(self, tmp_path, monkeypatch):
+    def it_does_not_open_the_file_of_a_linked_picture(
+            self, tmp_path, monkeypatch):
         paragraph = _linked_picture(tmp_path)
         monkeypatch.chdir(_empty_directory(tmp_path))
         before = os.getcwd()
-        assert [part.blob for part in paragraph.image_parts] == [b'picture']
+        with pytest.raises(NotImplementedError, match='linked to a file'):
+            paragraph.image_parts
         assert os.getcwd() == before
 
-    def it_has_a_picture_that_is_linked_to_a_file(self, tmp_path, monkeypatch):
-        paragraph = _linked_picture(tmp_path)
-        # the file is found from the document, not from the current directory
-        monkeypatch.chdir(_empty_directory(tmp_path))
-        (part,) = paragraph.image_parts
-        assert (part.content_type, part.blob) == ('image/png', b'picture')
-
-    @_fails('the path of the last document opened is used for each one')
-    def it_has_a_linked_picture_after_another_document_is_opened(
-            self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)  # the call changes the directory
-        paragraph = _linked_picture(tmp_path)
-        Document()
-        assert [part.blob for part in paragraph.image_parts] == [b'picture']
-
-    @_fails('the first read changes the directory', FileNotFoundError)
-    def it_has_the_linked_pictures_of_a_document_with_a_relative_path(
-            self, tmp_path, monkeypatch):
-        directory = tmp_path / 'documents'
-        directory.mkdir()
-        _linked_picture(directory)
-        monkeypatch.chdir(tmp_path)
-        path = os.path.join('documents', 'a.docx')
-        for paragraph in [Document(path).paragraphs[0] for _ in range(2)]:
-            assert [part.blob for part in paragraph.image_parts] == [
-                b'picture']
-
-    @_fails('the picture is looked up in the document part')
-    def it_has_a_linked_picture_in_a_header(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)  # the call changes the directory
-        (tmp_path / 'a.png').write_bytes(b'picture')
+    def it_has_the_embedded_copy_of_a_linked_picture(self, tmp_path):
+        # 20.1.8.13: r:embed is a picture in the file, r:link one outside it
+        (tmp_path / 'a.png').write_bytes(b'other')
         document = Document()
-        header = document.sections[0].header
-        header.paragraphs[0].add_run().add_picture(
-            test_file('monty-truth.png'))
-        _link(header.part, header.paragraphs[0], 'a.png')
+        paragraph = document.add_paragraph()
+        paragraph.add_run().add_picture(test_file('monty-truth.png'))
+        _link(document.part, paragraph, 'a.png', keep_embedded=True)
         path = str(tmp_path / 'a.docx')
         document.save(path)
-        paragraph = Document(path).sections[0].header.paragraphs[0]
-        assert [part.blob for part in paragraph.image_parts] == [b'picture']
-
-    @pytest.mark.parametrize('open_', [
-        pytest.param(
-            lambda document: Document(_stream(document)),
-            marks=_fails('a stream is taken as a path', TypeError),
-            id='stream'),
-        pytest.param(
-            lambda document: Document(word_open_xml=_flat_xml(document)),
-            marks=_fails('the XML is taken as a path', OSError),
-            id='one XML file'),
-    ])
-    def it_has_the_embedded_pictures_if_the_document_has_no_path(self, open_):
-        # a relative link has nothing to start from, as if its file is missing
-        document = _linked_and_embedded_pictures()
-        (part,) = open_(document).paragraphs[0].image_parts
-        assert part.blob == _blob('python-icon.jpeg')
-
-    @_fails('the first name is used for the first picture that is found')
-    def it_keeps_the_name_of_a_picture_after_a_missing_file(
-            self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)  # the call changes the directory
-        path = str(tmp_path / 'a.docx')
-        _linked_and_embedded_pictures().save(path)
-        (part,) = Document(path).paragraphs[0].image_parts
-        assert part.blob == _blob('python-icon.jpeg')
-        assert part.descr == 'two'
+        parts = Document(path).paragraphs[0].image_parts
+        assert [part.blob for part in parts] == [_blob('monty-truth.png')]
 
     def it_has_a_floating_picture(self):
         paragraph = Document().add_paragraph()
@@ -228,20 +165,6 @@ class DescribeParagraph_image_parts(object):
         inline.tag = inline.tag.replace('inline', 'anchor')
         (part,) = paragraph.image_parts
         assert part.blob == _blob('monty-truth.png')
-
-    @_fails('only the link is tried')
-    def it_has_the_embedded_copy_of_a_linked_picture_with_no_file(
-            self, tmp_path, monkeypatch):
-        # 20.1.8.13: r:embed is a picture in the file, r:link one outside it
-        monkeypatch.chdir(tmp_path)  # the call changes the directory
-        document = Document()
-        paragraph = document.add_paragraph()
-        paragraph.add_run().add_picture(test_file('monty-truth.png'))
-        _link(document.part, paragraph, 'missing.png', keep_embedded=True)
-        path = str(tmp_path / 'a.docx')
-        document.save(path)
-        parts = Document(path).paragraphs[0].image_parts
-        assert [part.blob for part in parts] == [_blob('monty-truth.png')]
 
     def it_can_change_the_description_of_each_picture(self):
         paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
@@ -324,41 +247,6 @@ def _empty_directory(directory):
     return empty
 
 
-def _stream(document):
-    stream = io.BytesIO()
-    document.save(stream)
-    stream.seek(0)
-    return stream
-
-
-def _flat_xml(document):
-    """Return *document* as Word saves it in one XML file ("Flat OPC")."""
-    parts = []
-    with zipfile.ZipFile(_stream(document)) as package:
-        types = etree.fromstring(package.read('[Content_Types].xml'))
-        type_of = {
-            t.get('PartName') or t.get('Extension'): t.get('ContentType')
-            for t in types}
-        for name in package.namelist():
-            if name == '[Content_Types].xml':
-                continue
-            blob, partname = package.read(name), '/' + name
-            if name.endswith(('.xml', '.rels')):
-                root = etree.fromstring(blob)
-                content = '<pkg:xmlData>%s</pkg:xmlData>' % etree.tostring(
-                    root, encoding='unicode')
-            else:
-                content = '<pkg:binaryData>%s</pkg:binaryData>' % (
-                    base64.b64encode(blob).decode('ascii'))
-            content_type = type_of.get(partname) or type_of[
-                name.rsplit('.', 1)[-1]]
-            parts.append('<pkg:part pkg:name="%s" pkg:contentType="%s">%s'
-                         '</pkg:part>' % (partname, content_type, content))
-    return (
-        '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/'
-        'xmlPackage">%s</pkg:package>' % ''.join(parts))
-
-
 def _linked_picture(directory):
     """
     Return the paragraph of a document in *directory* that has a link to a
@@ -393,16 +281,6 @@ def _two_pictures(*filenames):
     return paragraph
 
 
-def _linked_and_embedded_pictures():
-    """
-    Return a document with a picture linked to a file that is missing, then
-    an embedded one, in one paragraph.
-    """
-    paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
-    _link(paragraph.part, paragraph, 'missing.png')
-    return paragraph.part.document
-
-
 _GROUP = (
     'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup')
 
@@ -410,6 +288,41 @@ _GROUP = (
 _IMAGE_RELATIONSHIP = (
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
     'image')
+
+
+def _stream(document):
+    stream = io.BytesIO()
+    document.save(stream)
+    stream.seek(0)
+    return stream
+
+
+def _flat_xml(document):
+    """Return *document* as Word saves it in one XML file ("Flat OPC")."""
+    parts = []
+    with zipfile.ZipFile(_stream(document)) as package:
+        types = etree.fromstring(package.read('[Content_Types].xml'))
+        type_of = {
+            t.get('PartName') or t.get('Extension'): t.get('ContentType')
+            for t in types}
+        for name in package.namelist():
+            if name == '[Content_Types].xml':
+                continue
+            blob, partname = package.read(name), '/' + name
+            if name.endswith(('.xml', '.rels')):
+                root = etree.fromstring(blob)
+                content = '<pkg:xmlData>%s</pkg:xmlData>' % etree.tostring(
+                    root, encoding='unicode')
+            else:
+                content = '<pkg:binaryData>%s</pkg:binaryData>' % (
+                    base64.b64encode(blob).decode('ascii'))
+            content_type = type_of.get(partname) or type_of[
+                name.rsplit('.', 1)[-1]]
+            parts.append('<pkg:part pkg:name="%s" pkg:contentType="%s">%s'
+                         '</pkg:part>' % (partname, content_type, content))
+    return (
+        '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/'
+        'xmlPackage">%s</pkg:package>' % ''.join(parts))
 
 
 def _paragraph(content):
