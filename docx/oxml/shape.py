@@ -5,7 +5,7 @@ Custom element classes for shape-related elements like ``<w:inline>``
 """
 
 from . import parse_xml
-from .ns import nsdecls
+from .ns import nsdecls, qn
 from .simpletypes import (
     ST_Coordinate, ST_DrawingElementId, ST_PositiveCoordinate,
     ST_RelationshipId, XsdString, XsdToken
@@ -283,3 +283,56 @@ class CT_Transform2D(BaseOxmlElement):
     def cy(self, value):
         ext = self.get_or_add_ext()
         ext.cy = value
+
+
+class PictureProperties(object):
+    """
+    The name and the description of a picture. *attribute* of *element* is
+    the description. *group* has it for a picture without one of its own.
+    """
+    def __init__(self, element, attribute, group=None):
+        self._element = element
+        self._attribute = attribute
+        self._group = group
+
+    @property
+    def name(self):
+        return self._element.get('name')
+
+    @property
+    def descr(self):
+        descr = self._element.get(self._attribute)
+        if not descr and self._group is not None:
+            descr = self._group.get(self._attribute) or descr
+        return descr
+
+    @descr.setter
+    def descr(self, text):
+        self._element.set(self._attribute, text)
+
+
+def picture_properties(picture):
+    """
+    Return the |PictureProperties| of *picture*, a ``<a:blip>`` or a VML
+    element. In a group each picture can have its own description, and
+    otherwise that of the group counts: Word writes the alt text there.
+    """
+    if not isinstance(picture, CT_Blip):
+        shape = picture.getparent()
+        # not the group around the text box that the picture is in
+        group = next(shape.iterancestors('{*}group', qn('w:txbxContent')), None)
+        if group is not None and group.tag == qn('w:txbxContent'):
+            group = None
+        return PictureProperties(shape, 'alt', group)
+    docPr = next(picture.iterancestors(qn('w:drawing'))).find(
+        './/' + qn('wp:docPr'))
+    # a picture can also fill a group or a canvas, which have no properties
+    own = next(picture.iterancestors('{*}pic', '{*}wsp'), None)
+    if own is None or own.getparent().tag == qn('a:graphicData'):
+        return PictureProperties(docPr, 'descr')
+    cNvPr = own.find('{*}cNvPr')
+    if cNvPr is None:
+        cNvPr = own.find('{*}nvPicPr/{*}cNvPr')
+    if cNvPr is None:
+        return PictureProperties(docPr, 'descr')
+    return PictureProperties(cNvPr, 'descr', docPr)
