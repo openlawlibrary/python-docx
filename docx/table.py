@@ -77,25 +77,14 @@ class Table(Parented, BookmarkParent):
         |True| if column widths can be automatically adjusted to improve the
         fit of cell contents. |False| if table layout is fixed. Column widths
         are adjusted in either case if total column width exceeds page width.
-        Read/write boolean.
+        Read/write boolean. The table and its cells keep their preferred
+        widths either way, as in Word.
         """
         return self._tblPr.autofit
 
     @autofit.setter
     def autofit(self, value):
-        if value is True:
-            self.allow_autofit = True
-            self._tblPr.autofit = True
-            for row_idx, _ in enumerate(self.rows):
-                for cell in self.rows[row_idx].cells:
-                    cell._tc.tcPr.tcW.type = 'auto'
-                    cell._tc.tcPr.tcW.w = 0
-        else:
-            self.allow_autofit = False
-            self._tblPr.autofit = False
-            for row_idx, _ in enumerate(self.rows):
-                for cell in self.rows[row_idx].cells:
-                    cell._tc.tcPr.tcW.type = 'dxa'
+        self._tblPr.autofit = value
 
     @property
     def borders(self):

@@ -22,11 +22,6 @@ def _fails(reason, raises=AssertionError):
     return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
 
 
-def _some_fail(reason, run=True):
-    """Mark a test of which some cases, but not all, fail with a known bug."""
-    return pytest.mark.xfail(strict=False, run=run, reason=reason)
-
-
 class DescribeBorders(object):
 
     @pytest.fixture(params=['table', 'cell'])
@@ -167,13 +162,21 @@ class DescribeTable_width(object):
         assert table._tbl.xml == _table(
             _row('a'), '<w:tblW w:w="8640" w:type="dxa"/>')._tbl.xml
 
-    def it_is_removed_by_autofit(self):
-        table = Document().add_table(2, 2)
-        table.width = Inches(6)
-        table.autofit = True
-        assert (table.autofit, table.width) == (True, None)
+    @pytest.mark.parametrize('value', [True, False])
+    @pytest.mark.parametrize('width', [
+        '<w:tblW w:w="5040" w:type="dxa"/>',
+        '<w:tblW w:w="4000" w:type="pct"/>',
+        '',
+    ])
+    def it_stays_when_autofit_is_changed(self, width, value):
+        # Word does, with "Automatically resize to fit contents"
+        table = _table(_row('a'), width)
+        table.autofit = value
+        assert table.autofit is value
+        assert table._tbl.xml == _table(
+            _row('a'), width + '<w:tblLayout w:type="%s"/>' % (
+                'autofit' if value else 'fixed'))._tbl.xml
 
-    @_fails('None is written as a value', TypeError)
     def it_can_be_removed(self):
         table = _table(_row('a'), '<w:tblW w:w="1440" w:type="dxa"/>')
         table.width = None
@@ -192,7 +195,6 @@ class DescribeCell_width(object):
             '<w:tcW w:w="2880" w:type="dxa"/><w:vAlign w:val="top"/>'
         ))._tbl.xml
 
-    @_fails('None is written as a value', TypeError)
     def it_can_be_removed(self):
         table = _table(_row_of_one_cell('<w:tcW w:w="1440" w:type="dxa"/>'))
         table.cell(0, 0).width = None
@@ -240,14 +242,12 @@ class DescribeTable_autofit(object):
     """
 
     @pytest.mark.parametrize('value', [True, False])
-    @_fails('a width gets the unit "dxa" and keeps its number', AttributeError)
     def it_can_be_set_if_a_cell_has_no_width(self, value):
         table = _table(_row('a', 'b'))
         table.autofit = value
         assert table.autofit is value
         assert [cell.width for cell in table.rows[0].cells] == [None, None]
 
-    @_fails('a width gets the unit "dxa" and keeps its number')
     def it_is_turned_on_by_any_true_value(self):
         table = _table('')
         table.autofit = 1
@@ -262,7 +262,6 @@ class DescribeTable_autofit(object):
         ('0', 'nil'),
     ])
     @pytest.mark.parametrize('value', [True, False])
-    @_some_fail('the width of each cell is changed too')
     def it_keeps_the_width_of_each_cell(self, value, w, type_):
         # Word does, with "Automatically resize to fit contents"
         table = _table(_row_of_one_cell(
