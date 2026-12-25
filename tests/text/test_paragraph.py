@@ -48,6 +48,14 @@ _FIELD_MARK = 'w:r/w:fldChar{w:fldCharType=%s}'
 
 class DescribeParagraph(object):
 
+    @pytest.mark.parametrize('reference', ['a:b', 'a/b', 'a\\b', 'a?b', 'a#b'])
+    @pytest.mark.xfail(
+        raises=AssertionError,
+        reason='a link that is not a bookmark is not always written as a URL')
+    def it_takes_each_of_these_characters_for_a_url(self, reference):
+        link = Document().add_paragraph().add_hyperlink('t', reference)
+        assert link._h.xpath('@r:id') and not link._h.xpath('@w:anchor')
+
     @pytest.mark.parametrize('wrapper', [
         'w:hyperlink{w:anchor=x}', 'w:sdt/w:sdtContent',
         'w:smartTag{w:element=x}', 'w:ins{w:id=1,w:author=x}',
@@ -782,7 +790,7 @@ class DescribeParagraph(object):
 
     def it_can_insert_a_paragraph_before_itself(self, insert_before_fixture):
         text, style, paragraph_, add_run_calls = insert_before_fixture
-        paragraph = Paragraph(None, None)
+        paragraph = Paragraph(element('w:p'), None)
 
         new_paragraph = paragraph.insert_paragraph_before(text, style)
 
