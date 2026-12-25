@@ -3,6 +3,9 @@
 """
 Custom element classes related to paragraphs (CT_P).
 """
+from bisect import bisect_left, bisect_right
+
+from .run import changed_characters, surrounded_hyphens
 from ..ns import qn
 from ..sdts import CT_SdtBase
 from ..xmlchemy import (
@@ -17,6 +20,7 @@ _INSERTED = (qn('w:ins'), qn('w:moveTo'))
 _CONTAINERS = (qn('w:sdt'), qn('w:sdtContent'), qn('w:smartTag'))
 _R = qn('w:r')
 _HYPERLINK = qn('w:hyperlink')
+_SYM = qn('w:sym')
 _FLDCHAR = qn('w:fldChar')
 _FLDCHARTYPE = qn('w:fldCharType')
 
@@ -254,6 +258,93 @@ class CT_P(BaseOxmlElement):
             removed.extend(hidden)
             removed.extend(r.findall(_FLDCHAR))
         remove_within(self, removed)
+
+    def replace_ranges(self, ranges):
+        """
+        Replace the text of each ``(start, end, new_text)`` in *ranges*, which
+        are in order and do not overlap. Every edit that replaces or removes
+        text of the paragraph is done here. Only the characters that differ
+        change, so the formatting and the pictures around them stay. A run
+        goes with the last of its text. A range with only a part of the text
+        of a symbol is left out.
+        """
+        self.flatten_fields()
+        contents = [
+            (r, list(r.iter_text())) for r in self.iter_r_and_hyperlinks()]
+        in_symbols = self.positions_in_symbols
+        ranges = [
+            (start, end, new_text) for start, end, new_text in ranges
+            if start not in in_symbols and end not in in_symbols]
+        items = [item for _, content in contents for item in content]
+        changes = changed_characters(items, ranges)
+        remove_within(self, surrounded_hyphens(items, ranges, changes))
+        positions = sorted(changes)
+        starts = [start for start, _, _ in ranges]
+        end = 0
+        for r, content in contents:
+            start, end = end, end + sum(len(t) for _, t in content)
+            if start == end:
+                # a run without text goes with the text around it
+                before = bisect_right(starts, start) - 1
+                if before >= 0 and (
+                        ranges[before][0] < start < ranges[before][1]):
+                    self.remove_if_empty(r)
+                continue
+            first = bisect_left(positions, start)
+            if first < len(positions) and positions[first] < end:
+                r.replace_characters(content, changes, start)
+                self.remove_if_empty(r)
+
+    def remove_if_empty(self, r):
+        """
+        Remove the run *r* if it shows nothing.
+        """
+        if r.is_empty:
+            r.getparent().remove(r)
+
+    def run_to_insert(self, position):
+        """
+        Return ``(run, offset)`` for an insert at *position* in the text, or
+        |None| if there is no run. Text between two runs goes to the first
+        one. Text at the start goes to the first run with text, after the
+        mark of a note or a picture.
+        """
+        end = 0
+        first = None
+        for r in self.iter_r_and_hyperlinks():
+            start, end = end, end + len(r.text)
+            first = first or (r, 0)
+            if end >= position and (end or position):
+                return r, position - start
+        return first
+
+    @property
+    def positions_in_symbols(self):
+        """
+        The positions inside the text of a symbol, which is ``\\uXXXX`` if
+        its character is not known. An edit cannot change a part of it.
+        """
+        positions = set()
+        if next(self.iter(_SYM), None) is None:
+            return positions
+        end = 0
+        for r in self.iter_r_and_hyperlinks():
+            for child, text in r.iter_text():
+                start, end = end, end + len(text)
+                if child.tag == _SYM:
+                    positions.update(range(start + 1, end))
+        return positions
+
+    def flatten_symbols(self):
+        """
+        Replace each symbol whose character is not known with its text.
+        """
+        unknown = [
+            (r, child, text) for r in self.iter_r_and_hyperlinks()
+            for child, text in r.iter_text()
+            if child.tag == _SYM and len(text) > 1]
+        for r, child, text in unknown:
+            r.replace_child(child, text)
 
     def _iter_r_and_hyperlinks(self, return_hyperlinks):
         """
