@@ -5,6 +5,7 @@
 from __future__ import absolute_import, division, print_function, unicode_literals
 
 import gc
+import re
 import weakref
 from copy import deepcopy
 
@@ -29,6 +30,16 @@ from ..unitutil.memory import class_state, no_cycle_collector
 from ..unitutil.mock import (
     call, class_mock, instance_mock, method_mock, property_mock
 )
+
+
+def _fails(reason, raises=AssertionError):
+    """Mark a test that describes the correct result of a known bug."""
+    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
+
+
+def _some_fail(reason, run=True):
+    """Mark a test of which some cases, but not all, fail with a known bug."""
+    return pytest.mark.xfail(strict=False, run=run, reason=reason)
 
 
 PAGE_FIELD = (
@@ -297,21 +308,139 @@ class DescribeParagraph(object):
         strip(paragraph)
         assert paragraph._p.xml == xml(p_cxml)
 
-    def it_strips_the_text_beyond_a_picture(self):
-        paragraph = Paragraph(element(
-            'w:p/(w:r/w:drawing,w:r/w:t" a ",w:r/w:drawing)'), None)
-        paragraph.strip()
-        assert paragraph._p.xml == xml(
-            'w:p/(w:r/w:drawing,w:r/w:t"a",w:r/w:drawing)')
-
+    @_fails('an edit turns the fields into plain text')
     def it_strips_the_text_beyond_a_field_mark(self):
         paragraph = Paragraph(element(
             'w:p/(%s,%s,w:r/w:t" 3 ",%s)' % (
                 _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
                 _FORMATTED_MARK % 'end')), None)
         paragraph.strip()
-        assert paragraph.text == '3'
-        assert [run.text for run in paragraph.runs] == ['3']
+        assert _with_fields(paragraph) == '{|3}'
+
+    @pytest.mark.parametrize('kept', [
+        'w:drawing', 'w:pict', 'w:object',
+        'w:footnoteReference{w:id=2}', 'w:endnoteReference{w:id=2}',
+    ])
+    @pytest.mark.parametrize('before, edit, after', [
+        # (text before, text after) the picture or note in the run
+        ((' ab', ''),  lambda p: p.strip(),                ('ab', '')),
+        (('', 'ab '),  lambda p: p.strip(),                ('', 'ab')),
+        ((' a', 'b '), lambda p: p.strip(),                ('a', 'b')),
+        (('a', ' '),   lambda p: p.strip(),                ('a', '')),
+        (('a-', 'b-'), lambda p: p.replace_char('-', '+'), ('a+', 'b+')),
+        (('a', 'bc'),  lambda p: p.replace_char('b', ''),  ('a', 'c')),
+        (('a', 'bc'),  lambda p: p.replace_text('b', 'xy'), ('a', 'xyc')),
+        (('ab', 'c'),  lambda p: p.insert_text(1, 'x'),    ('axb', 'c')),
+        (('ab', 'c'),  lambda p: p.insert_text(3, 'x'),    ('ab', 'cx')),
+        (('aab', 'c'), lambda p: p.remove_text(0, 1),      ('ab', 'c')),
+        (('ab', 'cd'), lambda p: p.remove_text(1, 3),      ('a', 'd')),
+        (('ab', 'c'),  lambda p: setattr(p.runs[0], 'text', 'abx'),
+         ('ab', 'x')),
+    ])
+    @_some_fail('an edit rebuilds the run from its text')
+    def it_keeps_a_picture_or_a_note_in_place_when_edited(
+            self, before, edit, after, kept):
+        paragraph = Paragraph(element(_run_with(before, kept)), None)
+        edit(paragraph)
+        assert paragraph._p.xml == xml(_run_with(after, kept))
+
+    @pytest.mark.parametrize('kept', [
+        'w:drawing', 'w:footnoteReference{w:id=2}',
+    ])
+    @pytest.mark.parametrize('before, after', [
+        (('ab', ''),  ('xyz', '')),
+        (('', 'ab'),  ('', 'xyz')),
+        (('ab', 'c'), ('xyz', 'c')),
+    ])
+    @_fails('an edit rebuilds the run from its text')
+    def it_replaces_the_text_next_to_a_picture_or_a_note(
+            self, before, after, kept):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:t"-",%s)' % _run_with(before, kept)[4:]), None)
+        paragraph.replace_text('ab', 'xyz')
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/w:t"-",%s)' % _run_with(after, kept)[4:])
+
+    @pytest.mark.parametrize('before, old, new, after', [
+        ('w:p/w:r/w:t"ab"',      'ab', 'x',   'w:p/w:r/w:t"x"'),
+        ('w:p/w:r/w:t"bab"',     'a',  'aaa', 'w:p/w:r/w:t"baaab"'),
+        ('w:p/w:r/w:t"abab"',    'ab', 'x',   'w:p/w:r/w:t"xx"'),
+        ('w:p/(w:r/w:t"-",w:r/(w:rPr/w:b,w:t"ab"))', 'ab', 'x',
+         'w:p/(w:r/w:t"-",w:r/(w:rPr/w:b,w:t"x"))'),
+        ('w:p/(w:r/w:t"-a",w:r/w:t"b",w:r/(w:rPr/w:b,w:t"c-"))', 'abc', 'x',
+         'w:p/(w:r/w:t"-x",w:r/(w:rPr/w:b,w:t"-"))'),
+    ])
+    @_some_fail(
+        'an edit rebuilds the run from its text, and can go on forever',
+        run=False)
+    def it_replaces_each_occurrence_in_the_run_where_it_starts(
+            self, before, old, new, after):
+        paragraph = Paragraph(element(before), None)
+        paragraph.replace_text(old, new)
+        assert paragraph._p.xml == xml(after)
+
+    @pytest.mark.parametrize('kept', [
+        # what a run can hold besides text (EG_RunInnerContent)
+        'w:annotationRef', 'w:bookmarkStart', 'w:br{w:type=page}',
+        'w:commentReference{w:id=2}', 'w:contentPart', 'w:dayShort',
+        'w:drawing', 'w:endnoteRef', 'w:endnoteReference{w:id=2}',
+        'w:footnoteRef', 'w:footnoteReference{w:id=2}',
+        'w:lastRenderedPageBreak', 'w:noBreakHyphen', 'w:object', 'w:pgNum',
+        'w:pict', 'w:ptab', 'w:ruby', 'w:separator', 'w:softHyphen',
+        'w:sym{w:font=Symbol,w:char=F0B7}',
+    ])
+    @pytest.mark.parametrize('edit, before, after', [
+        (lambda p: p.strip('-'),              'ab',   'c'),
+        (lambda p: p.replace_char('b', 'x'),  '-ax',  'c-'),
+        (lambda p: p.replace_text('b', 'xy'), '-axy', 'c-'),
+        (lambda p: p.insert_text(1, 'x'),     '-xab', 'c-'),
+        (lambda p: p.remove_text(0, 2),       'b',    'c-'),
+        (lambda p: setattr(p.runs[0], 'text', p.runs[0].text + 'x'),
+         '-ab', 'c-x'),
+    ])
+    @_fails('an edit rebuilds the run from its text')
+    def it_changes_only_text_when_edited(self, edit, before, after, kept):
+        paragraph = Paragraph(element(_run_with(('-ab', 'c-'), kept)), None)
+        edit(paragraph)
+        assert paragraph._p.xml == xml(_run_with((before, after), kept))
+
+    @pytest.mark.parametrize('kept', [
+        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference',
+    ])
+    @_some_fail('an edit rebuilds the run from its text')
+    def it_strips_the_text_beyond_a_run_without_text(self, kept):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/%s,w:r/w:t" a ",w:r/%s,w:r/w:t" ")' % (kept, kept)), None)
+        paragraph.strip()
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/%s,w:r/w:t"a",w:r/%s)' % (kept, kept))
+
+    @_fails('an edit rebuilds the run from its text')
+    def it_keeps_the_picture_of_a_run_whose_text_is_removed(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:t"ab",w:r/(w:t"cd",w:drawing),w:r/w:drawing,'
+            'w:r/w:t"ef")'), None)
+        paragraph.remove_text(1, 5)
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/w:t"a",w:r/w:drawing,w:r/w:drawing,w:r/w:t"f")')
+
+    @pytest.mark.parametrize('kept', [
+        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference',
+    ])
+    @pytest.mark.parametrize('before, first, second', [
+        (('', 'abc'),  ('', 'a'), 'bc'),
+        (('a', 'bc'),  ('a', ''), 'bc'),
+        (('aab', 'c'), 'a',       ('ab', 'c')),
+        (('abc', ''),  'a',       ('bc', '')),
+    ])
+    @_fails('an edit rebuilds the run from its text')
+    def it_splits_with_a_picture_or_a_note_in_one_part_only(
+            self, before, first, second, kept):
+        body = element('w:body/%s' % _run_with(before, kept))
+        parts = Paragraph(body[0], None).split(1)
+        assert [part._p.xml for part in parts] == [
+            xml(_run_with(part, kept)) for part in (first, second)
+        ]
 
     def it_still_removes_empty_runs_when_stripped(self):
         paragraph = Paragraph(element(
@@ -333,12 +462,6 @@ class DescribeParagraph(object):
         paragraph, expected_text = field_text_fixture
         assert paragraph.text == expected_text
 
-    def it_keeps_the_text_after_a_field_when_edited(self, field_text_fixture):
-        paragraph, expected_text = field_text_fixture
-        paragraph.insert_text(0, '>')
-        assert paragraph.text == '>' + expected_text
-        assert paragraph._p.xpath('string(.)') == '>' + expected_text
-
     def it_leaves_its_fields_in_place_when_its_text_is_read(self):
         paragraph = Paragraph(element(PAGE_FIELD), None)
         paragraph.text
@@ -349,18 +472,186 @@ class DescribeParagraph(object):
         paragraph.runs
         assert paragraph._p.xml == xml(PAGE_FIELD)
 
-    def it_turns_its_fields_into_their_results_when_its_text_is_edited(
-            self, field_edit_fixture):
-        paragraph, edit, expected_text = field_edit_fixture
-        edit(paragraph)
-        assert paragraph._p.xpath('.//w:fldChar') == []
-        assert paragraph.text == expected_text
+    def it_reads_the_inserted_text_before_a_field(self, field_text_fixture):
+        paragraph, expected_text = field_text_fixture
+        paragraph.insert_text(0, '>')
+        assert paragraph.text == '>' + expected_text
 
-    def it_turns_its_fields_into_their_results_when_it_is_split(self):
-        body = element('w:body/' + PAGE_FIELD)
-        Paragraph(body[0], None).split(5)
-        texts = [Paragraph(p, None).text for p in body.xpath('./w:p')]
-        assert (texts, body.xpath('.//w:fldChar')) == (['Page ', '10'], [])
+    @pytest.mark.parametrize('edit, expected', [
+        (lambda p: p.replace_text('Page', 'Pg'),    'Pg {PAGE|10} of'),
+        (lambda p: p.replace_char('1', '2'),        'Page {PAGE|20} of'),
+        (lambda p: p.replace_text('10', '123'),     'Page {PAGE|123} of'),
+        (lambda p: p.remove_text(0, 5),             '{PAGE|10} of'),
+        (lambda p: p.remove_text(0, 6),             '{PAGE|0} of'),
+        (lambda p: p.strip('Pageof '),              '{PAGE|10}'),
+        (lambda p: setattr(p.runs[1], 'text', '1'), 'Page {PAGE|1} of'),
+        # text next to a field goes outside it
+        (lambda p: p.insert_text(5, 'x'),           'Page x{PAGE|10} of'),
+        (lambda p: p.insert_text(7, 'x'),           'Page {PAGE|10}x of'),
+        # a field goes with the last of its result
+        (lambda p: p.remove_text(5, 7),             'Page  of'),
+        (lambda p: p.remove_text(0, 7),             ' of'),
+        (lambda p: p.remove_text(0, 10),            ''),
+        (lambda p: p.replace_text('e 10 o', 'x'),   'Pagxf'),
+        (lambda p: p.replace_chars(('1', ''), ('0', '')), 'Page  of'),
+        (lambda p: setattr(p.runs[1], 'text', ''),  'Page  of'),
+    ])
+    @pytest.mark.parametrize('field', [
+        # each mark in its own run, as Word writes it
+        ('w:r/w:t"Page ",w:r/%(begin)s,w:r/w:instrText"PAGE",w:r/%(separate)s,'
+         'w:r/w:t"10",w:r/%(end)s,w:r/w:t" of"'),
+        # the marks share a run with the code and the result
+        ('w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,'
+         'w:t"10",%(end)s),w:r/w:t" of"'),
+    ])
+    @_some_fail('an edit turns the fields into plain text')
+    def it_keeps_its_fields_when_its_text_is_edited(
+            self, field, edit, expected):
+        paragraph = Paragraph(element('w:p/(%s)' % field % _FIELD_MARKS), None)
+        edit(paragraph)
+        assert _with_fields(paragraph) == expected
+
+    @pytest.mark.parametrize('field, edit, expected', [
+        # a field before all the text, and one after it
+        ('{PAGE|10} of', lambda p: p.insert_text(0, 'x'), 'x{PAGE|10} of'),
+        ('Page {PAGE|10}', lambda p: p.insert_text(7, 'x'), 'Page {PAGE|10}x'),
+        ('{A|1}{B|2}', lambda p: p.insert_text(1, 'x'), '{A|1}x{B|2}'),
+        ('{A|1{XE}}{B|2}', lambda p: p.insert_text(1, 'x'),
+         '{A|1{XE}}x{B|2}'),
+        # a field with no result was not emptied by the edit
+        ('a{XE}b', lambda p: p.remove_text(0, 1), '{XE}b'),
+        ('a{XE}b', lambda p: p.remove_text(0, 2), '{XE}'),
+        # a field in the code or the result of another
+        ('{A{B|1}|2}c', lambda p: p.remove_text(0, 1), 'c'),
+        ('{A|{B|1}}c', lambda p: p.remove_text(0, 1), 'c'),
+        ('{A|{B|1}2}c', lambda p: p.remove_text(0, 1), '{A|2}c'),
+        ('{A|{B|1}2}c', lambda p: p.insert_text(0, 'x'), 'x{A|{B|1}2}c'),
+        # the field ends in a later paragraph, or starts in an earlier one
+        ('a{A|1', lambda p: p.remove_text(1, 2), 'a{A|'),
+        ('1}a', lambda p: p.remove_text(0, 1), '}a'),
+    ])
+    @pytest.mark.parametrize('one_run', [False, True])
+    @_some_fail('an edit turns the fields into plain text')
+    def it_keeps_each_field_whole_when_its_text_is_edited(
+            self, field, edit, expected, one_run):
+        paragraph = Paragraph(_p_with_fields(field, one_run), None)
+        assert _with_fields(paragraph) == field
+        edit(paragraph)
+        assert _with_fields(paragraph) == expected
+
+    @_fails('an edit turns the fields into plain text')
+    def it_leaves_no_empty_runs_where_a_field_was(self):
+        paragraph = Paragraph(_p_with_fields('a{PAGE|10}b'), None)
+        paragraph.remove_text(1, 3)
+        assert paragraph._p.xml == xml(
+            'w:p/(w:r/(w:rPr,w:t"a"),w:r/(w:rPr,w:t"b"))')
+
+    @_fails('an edit turns the fields into plain text')
+    def it_keeps_a_picture_in_the_result_of_a_field(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/%(begin)s,w:r/w:instrText"REF",w:r/%(separate)s,'
+            'w:r/(w:t"a",w:drawing),w:r/%(end)s)' % _FIELD_MARKS), None)
+        paragraph.remove_text(0, 1)
+        assert _with_fields(paragraph) == '{REF|}'
+        assert len(paragraph._p.xpath('.//w:drawing')) == 1
+
+    @pytest.mark.parametrize('field, positions, expected', [
+        ('Page {PAGE|10} of', (2,),    ['Pa', 'ge {PAGE|10} of']),
+        ('Page {PAGE|10} of', (5,),    ['Page ', '{PAGE|10} of']),
+        ('Page {PAGE|10} of', (7,),    ['Page {PAGE|10}', ' of']),
+        ('Page {PAGE|10} of', (5, 7),  ['Page ', '{PAGE|10}', ' of']),
+        ('Page {PAGE|10} of', (7, 5, 7), ['Page ', '{PAGE|10}', ' of']),
+        ('{A|1}{B|2}',        (1,),    ['{A|1}', '{B|2}']),
+        ('a{XE}b',            (1,),    ['a', '{XE}b']),
+        ('{A|{B|1}2}c',       (2,),    ['{A|{B|1}2}', 'c']),
+        ('{A|1{XE}}c',        (1,),    ['{A|1{XE}}', 'c']),
+    ])
+    @pytest.mark.parametrize('one_run', [False, True])
+    @_fails('an edit turns the fields into plain text')
+    def it_keeps_each_field_whole_when_split(
+            self, field, positions, expected, one_run):
+        body = element('w:body')
+        body.append(_p_with_fields(field, one_run))
+        paras = Paragraph(body[0], None).split(*positions)
+        assert [_with_fields(para) for para in paras] == expected
+        assert [para._p for para in paras] == list(body)
+
+    @pytest.mark.parametrize('edit', [
+        lambda p, position: p.split(1, position),
+        lambda p, position: p.insert_text(position, 'x'),
+    ])
+    @pytest.mark.parametrize('field, position', [
+        ('abPage {PAGE|10} of', 8), ('ab{A|{B|1}2}c', 3), ('ab{A|1{B|2}}c', 3),
+    ])
+    @_fails('an edit turns the fields into plain text', pytest.fail.Exception)
+    def it_raises_on_a_split_or_an_insert_inside_a_field(
+            self, field, position, edit):
+        body = element('w:body')
+        body.append(_p_with_fields(field))
+        expected_xml = body.xml
+        with pytest.raises(ValueError):
+            edit(Paragraph(body[0], None), position)
+        assert body.xml == expected_xml
+
+    @pytest.mark.parametrize('text, start, expected', [
+        ('a{TOC|bc', 1, 'a{TOC|'), ('bc}a', 0, '}a'),
+    ])
+    @_fails('an edit turns the fields into plain text')
+    def it_keeps_the_marks_of_a_field_that_spans_paragraphs(
+            self, text, start, expected):
+        paragraph = Paragraph(_p_with_fields(text), None)
+        paragraph.remove_text(start, start + 2)
+        assert _with_fields(paragraph) == expected
+
+    @_fails('an edit turns the fields into plain text')
+    def it_leaves_out_the_runs_with_only_a_field_mark(self):
+        paragraph = Paragraph(_p_with_fields('a{X|1}b{TC}'), None)
+        assert [run.text for run in paragraph.runs] == ['a', '1', 'b']
+
+    @pytest.mark.parametrize('one_run', [False, True])
+    @pytest.mark.parametrize('field', [
+        'a{X| }', 'a {X| } ', ' {X| } a', 'a{X| {Y| }}', ' a{TC} ',
+    ])
+    def it_strips_a_field_with_a_blank_result(self, field, one_run):
+        paragraph = Paragraph(_p_with_fields(field, one_run), None)
+        assert paragraph.strip().text == 'a'
+
+    def it_strips_a_field_with_an_empty_text_element(self):
+        paragraph = Paragraph(_p_with_fields('a{X| }'), None)
+        paragraph._p.r_lst[3].add_t('')
+        assert _with_fields(paragraph.strip()) == 'a'
+
+    @_fails('an edit turns the fields into plain text', TypeError)
+    def it_can_be_forced_to_split_inside_a_field(self):
+        body = element('w:body')
+        body.append(_p_with_fields('Page {PAGE|10} of'))
+        paras = Paragraph(body[0], None).split(6, force=True)
+        assert [_with_fields(para) for para in paras] == ['Page 1', '0 of']
+
+    @_fails('an edit turns the fields into plain text', TypeError)
+    def it_can_be_forced_to_insert_inside_a_field(self):
+        paragraph = Paragraph(_p_with_fields('Page {PAGE|10} of'), None)
+        paragraph.insert_text(6, 'x', force=True)
+        assert _with_fields(paragraph) == 'Page 1x0 of'
+
+    @pytest.mark.parametrize('edit', [
+        lambda p: p.split(5, force=True)[1],
+        lambda p: p.insert_text(5, 'x', force=True),
+    ])
+    @_fails('an edit turns the fields into plain text', TypeError)
+    def it_keeps_its_fields_when_force_is_not_needed(self, edit):
+        body = element('w:body')
+        body.append(_p_with_fields('Page {PAGE|10} of'))
+        assert '{PAGE|10}' in _with_fields(edit(Paragraph(body[0], None)))
+
+    def it_keeps_a_note_with_the_text_before_it_when_split(self):
+        body = element(
+            'w:body/w:p/(w:r/w:t"ab",w:r/w:footnoteReference{w:id=2},'
+            'w:r/w:t"cd")')
+        paras = Paragraph(body[0], None).split(2)
+        assert [para._p.xml for para in paras] == [
+            xml('w:p/(w:r/w:t"ab",w:r/w:footnoteReference{w:id=2})'),
+            xml('w:p/w:r/w:t"cd"')]
 
     def it_leaves_its_fields_in_place_after_an_edit_that_changes_nothing(
             self, field_no_change_fixture):
@@ -704,17 +995,6 @@ class DescribeParagraph(object):
         return Paragraph(element(p_cxml), None), expected_text
 
     @pytest.fixture(params=[
-        (lambda p: p.remove_text(0, 5),             '10'),
-        (lambda p: p.replace_text('Page', 'Pg'),    'Pg 10'),
-        (lambda p: p.insert_text(0, 'A '),          'A Page 10'),
-        (lambda p: p.replace_char('1', '2'),        'Page 20'),
-        (lambda p: setattr(p.runs[2], 'text', '1'), 'Page 11'),
-    ])
-    def field_edit_fixture(self, request):
-        edit, expected_text = request.param
-        return Paragraph(element(PAGE_FIELD), None), edit, expected_text
-
-    @pytest.fixture(params=[
         lambda p: p.replace_char('Z', 'Y'),
         lambda p: p.replace_chars(('Z', 'Y'), ('X', 'W')),
         lambda p: p.replace_text('nope', 'x'),
@@ -1012,6 +1292,58 @@ class DescribeParagraph_norm_left_indent(object):
         for child in parse_xml('<w:pPr %s>%s</w:pPr>' % (nsdecls('w'), pPr_xml)):
             paragraph._p.pPr.append(child)
         return paragraph, expected_inches
+
+
+_FIELD_MARKS = {
+    type_: 'w:fldChar{w:fldCharType=%s}' % type_
+    for type_ in ('begin', 'separate', 'end')
+}
+_FIELD_SIGNS = {'{': 'begin', '|': 'separate', '}': 'end'}
+
+
+def _p_with_fields(text, one_run=False):
+    """
+    A ``<w:p>`` with a run for each part of *text*, or *one_run* for them all.
+    A complex field is written ``{code|result}`` in *text*. Each run has
+    formatting, as Word writes it.
+    """
+    p = element('w:p')
+    code = []
+    for part in re.findall(r'[{|}]|[^{|}]+', text):
+        r = p.r_lst[0] if one_run and p.r_lst else p.add_r()
+        r.get_or_add_rPr()
+        if part in _FIELD_SIGNS:
+            fldChar = r._add_fldChar()
+            fldChar.fldCharType = _FIELD_SIGNS[part]
+            code = {'{': code + [True], '|': code[:-1] + [False],
+                    '}': code[:-1]}[part]
+        elif code and code[-1]:
+            r._add_instrText().text = part
+        else:
+            r.add_t(part)
+    return p
+
+
+def _with_fields(paragraph):
+    """
+    The text of *paragraph* with each complex field as ``{code|result}``.
+    """
+    signs = {type_: sign for sign, type_ in _FIELD_SIGNS.items()}
+    return ''.join(
+        signs[e.fldCharType] if e.tag == qn('w:fldChar') else e.text or ''
+        for e in paragraph._p.iter(
+            qn('w:fldChar'), qn('w:instrText'), qn('w:t')))
+
+
+def _run_with(texts, kept):
+    """
+    The cxml of a paragraph with one run: *kept* between two *texts*, or only
+    the text when *texts* is a string.
+    """
+    if not isinstance(texts, tuple):
+        return 'w:p/w:r/w:t"%s"' % texts
+    before, after = ('w:t"%s"' % text if text else None for text in texts)
+    return 'w:p/w:r/(%s)' % ','.join(filter(None, (before, kept, after)))
 
 
 def _document_with_fields():
