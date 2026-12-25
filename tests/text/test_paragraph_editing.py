@@ -110,7 +110,6 @@ class DescribeParagraphEditing(object):
         assert [p._p for p in paragraphs] == list(body)[:-1]
         assert all(len(p._p.xpath('w:pPr/w:jc')) == 1 for p in paragraphs)
 
-    @_fails('a split copies what is not a run')
     def it_replaces_its_line_breaks_with_spaces(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/(w:t"a",w:br,w:t"b"),w:r/(w:br,w:t"c"))'), None)
@@ -270,14 +269,12 @@ class DescribeParagraphEditing_Structure(object):
         run = paragraph.add_run()
         assert [r._r for r in paragraph.runs] == [run._r]
 
-    @_fails('the new paragraph has the number that the first one read')
     def it_gives_the_new_paragraph_its_own_number_when_split(self):
         paragraph = _document_with_list('ab').paragraphs[0]
         assert paragraph.number == '1.\t'
         _, second = paragraph.split(1)
         assert second.number == '2.\t'
 
-    @_fails('the section break is copied, which adds a section')
     def it_keeps_a_section_break_after_all_the_text_when_split(self):
         first, second = _split('w:p/(w:pPr/w:sectPr,w:r/w:t"abcd")', 2)
         assert not first._p.xpath('.//w:sectPr')
@@ -290,7 +287,6 @@ class DescribeParagraphEditing_Structure(object):
         ('w:commentRangeStart{w:id=1}',
          'w:commentRangeEnd{w:id=1},w:r/w:commentReference{w:id=1}'),
     ])
-    @_fails('a split copies what is not a run')
     def it_keeps_each_mark_of_a_range_next_to_its_text_when_split(
             self, start, end):
         cxml = 'w:p/(%s,w:r/w:t"ab",%s,w:r/w:t"cd")' % (start, end)
@@ -316,7 +312,6 @@ class DescribeParagraphEditing_Structure(object):
         ('w:permStart{w:id=1},w:permEnd{w:id=1}',                 0),
         ('w:proofErr{w:type=spellStart},w:proofErr{w:type=spellEnd}', 0),
     ])
-    @_fails('a split copies what is not a run')
     def it_keeps_an_element_whole_and_in_place_when_split(
             self, between, length):
         cxml = 'w:p/(w:r/w:t"ab",%s,w:r/w:t"cd")' % between
@@ -329,7 +324,6 @@ class DescribeParagraphEditing_Structure(object):
         lambda p: p.remove_text(2, 4),
         lambda p: p.replace_chars(('c', ''), ('d', '')),
     ], ids=['remove_text', 'replace_chars'])
-    @_fails('the hyperlink stays without any text')
     def it_removes_a_hyperlink_with_the_last_of_its_text(self, edit):
         paragraph = Paragraph(element(_WITH_HYPERLINK), None)
         edit(paragraph)
@@ -343,7 +337,6 @@ class DescribeParagraphEditing_Structure(object):
     ], ids=['strip', 'replace_text'])
     @pytest.mark.parametrize('wrapper', [
         'w:hyperlink{w:anchor=x}', 'w:ins{w:id=1,w:author=A}'])
-    @_fails('a split copies what is not a run')
     def it_removes_an_element_left_without_text(
             self, wrapper, edit, expected_cxml):
         paragraph = Paragraph(element(
@@ -366,7 +359,6 @@ class DescribeParagraphEditing_Structure(object):
             'w:p/(w:r/w:rPr/w:i,w:r/w:t"ad",w:r/w:rPr/w:b)')
 
     @pytest.mark.parametrize('type_', ['page', 'column'])
-    @_fails('every <w:br> is replaced')
     def it_keeps_a_page_or_column_break_with_its_line_breaks_removed(
             self, type_):
         cxml = 'w:p/w:r/(w:t"a",w:br{w:type=%s},w:t"b")' % type_
@@ -374,7 +366,6 @@ class DescribeParagraphEditing_Structure(object):
         paragraph.remove_new_line_breaks
         assert paragraph._p.xml == xml(cxml)
 
-    @_fails('a split copies what is not a run')
     def it_keeps_the_start_of_a_range_with_its_text_when_split(self):
         first, second = _split(
             'w:p/(w:r/w:t"ab",w:bookmarkStart{w:id=1,w:name=x},w:r/w:t"cd",'
@@ -396,7 +387,6 @@ class DescribeParagraphEditing_Structure(object):
             'w:p/(w:pPr/w:jc{w:val=center},w:hyperlink{r:id=rId1}'
             '/w:ins{w:id=1,w:author=A}/w:r/(w:rPr/w:b,w:t"bcd"),w:r/w:t"ef")')
 
-    @_fails('a split copies what is not a run')
     def it_gives_no_id_to_the_second_part_of_a_split_content_control(self):
         first, second = _split(
             'w:p/w:sdt/(w:sdtPr/(w:tag{w:val=x},w:id{w:val=7}),'
@@ -405,7 +395,6 @@ class DescribeParagraphEditing_Structure(object):
         assert second._p.xpath('.//w:sdtPr/w:id') == []
         assert second._p.xpath('.//w:sdtPr/w:tag/@w:val') == ['x']
 
-    @_fails('a split copies what is not a run')
     def it_gives_no_paragraph_id_to_the_new_paragraph_when_split(self):
         w14 = '{http://schemas.microsoft.com/office/word/2010/wordml}'
         body = element('w:body/w:p{w:rsidR=00A1B2C3}/w:r/w:t"ab"')
@@ -415,7 +404,6 @@ class DescribeParagraphEditing_Structure(object):
         assert first._p.get(w14 + 'paraId') == '1A'
         assert [name.split('}')[1] for name in second._p.attrib] == ['rsidR']
 
-    @_fails('a split copies what is not a run')
     def it_keeps_the_marks_in_a_hyperlink_that_loses_its_text(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:hyperlink{w:anchor=x}/(w:bookmarkStart{w:id=1,'
@@ -436,9 +424,8 @@ class DescribeParagraphEditing_Structure(object):
         'w:br', 'w:br{w:type=textWrapping}',
         'w:br{w:type=textWrapping,w:clear=all}',
         # the same as a w:br without attributes (17.3.3.4)
-        pytest.param('w:cr', marks=_fails('it looks for w:br only')),
+        'w:cr',
     ])
-    @_fails('a split copies what is not a run')
     def it_replaces_a_line_break_with_a_space_that_word_shows(self, br):
         paragraph = Paragraph(element('w:p/w:r/%s' % br), None)
         paragraph.remove_new_line_breaks
@@ -569,6 +556,17 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
     def it_returns_the_paragraph_that_it_edited(self, edit):
         paragraph = Paragraph(element('w:p/w:r/w:t"ab"'), None)
         assert edit(paragraph) is paragraph
+
+    @pytest.mark.parametrize('between', [
+        'w:sdt/(w:sdtPr/w:id{w:val=7},w:sdtEndPr/w:rPr/w:b,'
+        'w:sdtContent/w:r/w:t"cd")',
+        'w:smartTag{w:element=x}/(w:smartTagPr,w:r/w:t"cd")',
+    ])
+    def it_keeps_an_element_with_properties_whole_when_split_before_it(
+            self, between):
+        body = element('w:body/w:p/(w:r/w:t"ab",%s)' % between)
+        Paragraph(body[0], None).split(2)
+        assert body.xml == xml('w:body/(w:p/w:r/w:t"ab",w:p/%s)' % between)
 
     @pytest.mark.parametrize('old, new, expected', [
         # new text beside the text that stays has the formatting of that text
@@ -940,6 +938,14 @@ class DescribeParagraphEditing_Positions(object):
 
 class DescribeParagraphEditing_SplitAtAnEdge(object):
 
+    def it_binds_only_the_first_part_of_a_control_to_its_data(self):
+        body = element(
+            'w:body/w:p/w:sdt/(w:sdtPr/(w:dataBinding{w:xpath=x},w:id{w:val=7})'
+            ',w:sdtContent/w:r/w:t"ab")')
+        Paragraph(body[0], None).split(1)
+        assert [len(p.xpath('.//w:dataBinding | .//w:id')) for p in body] == [
+            2, 0]
+
     @pytest.mark.parametrize('starts', [
         'w:bookmarkStart{w:id=1,w:name=x},w:proofErr{w:type=spellStart}',
         'w:commentRangeStart{w:id=1},w:permStart{w:id=2}',
@@ -947,7 +953,6 @@ class DescribeParagraphEditing_SplitAtAnEdge(object):
         'w:moveFromRangeStart{w:id=1,w:name=x}',
         'w:commentRangeStart{w:id=1}',
     ])
-    @_fails('both parts have a copy of all but the runs')
     def it_keeps_the_starts_of_ranges_with_the_text_after_them(self, starts):
         assert _split_xml(
             'w:p/(w:r/w:t"ab",%s,w:r/w:t"cd")' % starts, 2) == xml(
@@ -963,7 +968,6 @@ class DescribeParagraphEditing_SplitAtAnEdge(object):
         'w:sdt/(w:sdtPr/w:id{w:val=7},w:sdtContent/w:r/w:t"cd")',
         'w:smartTag{w:element=x}/w:r/w:t"cd"',
     ])
-    @_fails('both parts have a copy of all but the runs')
     def it_keeps_an_element_whole_when_split_at_its_edge(
             self, between, position, expected_cxml):
         assert _split_xml(
@@ -971,7 +975,6 @@ class DescribeParagraphEditing_SplitAtAnEdge(object):
             expected_cxml % between)
 
     @pytest.mark.parametrize('mark', ['w:del', 'w:ins', 'w:moveFrom'])
-    @_fails('both parts have a copy of the mark')
     def it_leaves_a_tracked_paragraph_mark_with_the_second_part(self, mark):
         mark += '{w:id=1,w:author=A}'
         assert _split_xml(
@@ -988,7 +991,6 @@ class DescribeParagraphEditing_EmptyWrappers(object):
         'w:moveTo{w:id=1,w:author=A}', 'w:smartTag{w:element=x}',
         'w:hyperlink{w:anchor=x}/w:ins{w:id=1,w:author=A}',
     ])
-    @_fails('only the run is removed')
     def it_removes_a_wrapper_with_its_last_text(self, wrapper):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",%s/w:r/w:t"cd")' % wrapper), None)

@@ -252,6 +252,7 @@ class Paragraph(Parented, BookmarkParent):
     def remove_new_line_breaks(self):
         """
         In paragraph text remove "new line" (tag: ``<br>``) and replace it with a space.
+        Page and column breaks stay.
         """
         for r in self.runs:
             r._r.remove_br_tag_childrens()
@@ -329,10 +330,10 @@ class Paragraph(Parented, BookmarkParent):
     def split(self, *positions, force=False):
         """Splits paragraph at given positions keeping formatting.
 
-        This paragraph keeps the text up to the first position. A new
-        paragraph follows it for each different position, with a copy of the
-        rest of the runs. Each complex field stays whole in one of the
-        paragraphs. Raises
+        This paragraph keeps the content up to the first position. A new
+        paragraph with the same properties follows it for each different
+        position, and the content after the position moves there. Each
+        complex field stays whole in one of the paragraphs. Raises
         |ValueError|, and changes nothing, when a position is inside a field
         or an unknown symbol. With *force*, all the fields or the unknown
         symbols of the paragraph become plain text instead, but a field that
@@ -376,15 +377,13 @@ class Paragraph(Parented, BookmarkParent):
         # only a field that goes on in another paragraph can be there now, and
         # it can cross one more
         r, offset = self._p.run_to_split(position, in_field=True)
-        r.addnext(r.split(offset))
-        next_para = self.clone()
-        after = self._p.all_runs.index(r) + 1
-        for run in self._p.all_runs[after:] + next_para._p.all_runs[:after]:
-            run.getparent().remove(run)
+        new_r = r.split(offset)
+        r.addnext(new_r)
         if r.is_empty:
             r.getparent().remove(r)
-        self._p.addnext(next_para._p)
-        return next_para
+        new_p = self._p.split_before(new_r)
+        self._p.addnext(new_p)
+        return self.__class__(new_p, self._parent)
 
     def remove(self):
         """Removes this paragraph from its container."""

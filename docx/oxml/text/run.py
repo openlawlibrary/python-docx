@@ -501,10 +501,9 @@ class CT_R(BaseOxmlElement):
         return new_r
 
     def remove_br_tag_childrens(self):
-        for child in self:
-            if child.tag == qn('w:br'):
-                child.tag = qn('w:t')
-                child.text = " "
+        for br in self.br_lst + self.cr_lst:
+            if br.type not in ('page', 'column'):
+                self.replace_child(br, ' ')
 
 
 class CT_Text(BaseOxmlElement):

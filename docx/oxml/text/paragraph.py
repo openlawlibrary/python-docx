@@ -4,6 +4,7 @@
 Custom element classes related to paragraphs (CT_P).
 """
 from bisect import bisect_left, bisect_right
+from copy import deepcopy
 
 from .run import changed_characters, shows_nothing
 from ..ns import qn
@@ -18,6 +19,20 @@ from ..xmlchemy import (
 #: accepted.
 _DELETED = (qn('w:del'), qn('w:moveFrom'))
 _INSERTED = (qn('w:ins'), qn('w:moveTo'))
+#: The elements around runs that are of no use without them. A content
+#: control is not one of them: it stays as a place to fill in.
+_WRAPPERS = _INSERTED + (qn('w:hyperlink'), qn('w:smartTag'))
+#: The properties of an element that can hold runs.
+_PROPERTIES = tuple(qn(tag) for tag in (
+    'w:pPr', 'w:rPr', 'w:sdtPr', 'w:sdtEndPr', 'w:smartTagPr', 'w:customXmlPr'))
+#: The elements before a run that start something with it.
+_RANGE_STARTS = tuple(qn(tag) for tag in (
+    'w:bookmarkStart', 'w:commentRangeStart', 'w:moveToRangeStart',
+    'w:moveFromRangeStart', 'w:permStart', 'w:proofErr'))
+#: The tracked changes of the mark of a paragraph.
+_MARK_CHANGES = _DELETED + _INSERTED
+#: The ids of a paragraph (w14:paraId and w14:textId).
+_W14 = '{http://schemas.microsoft.com/office/word/2010/wordml}'
 _RPR = qn('w:rPr')
 _R = qn('w:r')
 _HYPERLINK = qn('w:hyperlink')
@@ -290,8 +305,8 @@ class CT_P(BaseOxmlElement):
         are in order and do not overlap. Every edit that replaces or removes
         text of the paragraph is done here. Only the characters that differ
         change, so the formatting, the pictures and the fields around them
-        stay. A run or a field goes with the last of its text. A range with
-        only a part of the text of a symbol is left out.
+        stay. A run, a wrapper or a field goes with the last of its text. A
+        range with only a part of the text of a symbol is left out.
         """
         contents = [(r, list(r.iter_text())) for r in self.all_runs]
         in_symbols = self.positions_in_symbols
@@ -404,12 +419,60 @@ class CT_P(BaseOxmlElement):
                 depth = depth_after
         raise ValueError('no text after position %d' % position)
 
+    def split_before(self, r):
+        """
+        Move the run *r* and all the content after it to a new ``<w:p>``
+        with the same properties, and return it. It is not in the document
+        yet. The content is moved and not copied, so each element stays in
+        one of the paragraphs. Only an element with content on both sides is
+        in both, such as a hyperlink. A section break moves too, because it
+        ends the last paragraph of its section.
+        """
+        first = r
+        while True:
+            previous = first.getprevious()
+            if previous is not None and previous.tag in _RANGE_STARTS:
+                first = previous
+            elif ((previous is None or previous.tag in _PROPERTIES)
+                    and first.getparent() is not self):
+                first = first.getparent()
+            else:
+                break
+        parent = first.getparent()
+        moved = [first] + list(first.itersiblings())
+        while True:
+            second = _second_part_of(parent)
+            second.extend(moved)
+            if parent is self:
+                break
+            moved = [second] + list(parent.itersiblings())
+            parent = parent.getparent()
+        if self.pPr is not None:
+            self.pPr._remove_sectPr()
+            # a tracked change of the mark is about the mark of the last part
+            rPr = self.pPr.find(_RPR)
+            for mark in list(rPr) if rPr is not None else ():
+                if mark.tag in _MARK_CHANGES:
+                    rPr.remove(mark)
+        return second
+
     def remove_if_empty(self, r):
         """
-        Remove the run *r* if it shows nothing.
+        Remove the run *r* if it shows nothing, with each hyperlink, tracked
+        insertion and smart tag that has no other run. The other elements in
+        them stay, such as the end of a bookmark.
         """
-        if r.is_empty:
-            r.getparent().remove(r)
+        if not r.is_empty:
+            return
+        wrapper = r.getparent()
+        wrapper.remove(r)
+        while wrapper.tag in _WRAPPERS and next(wrapper.iter(_R), None) is None:
+            parent = wrapper.getparent()
+            for child in list(wrapper):
+                if child.tag not in _PROPERTIES:
+                    wrapper.addprevious(child)
+            parent.remove(wrapper)
+            wrapper = parent
 
     def shown_fields(self):
         """
@@ -470,6 +533,24 @@ class CT_P(BaseOxmlElement):
                 elif not type_ and not is_hidden:
                     for field in fields:
                         field.is_empty &= shows_nothing(child)
+
+
+def _second_part_of(element):
+    """
+    Return a new element with the attributes and the properties of *element*,
+    without what no two elements can share: an id, and the link of a content
+    control to the data that it shows.
+    """
+    second = element.makeelement(element.tag, {
+        name: value for name, value in element.attrib.items()
+        if not name.startswith(_W14)}, element.nsmap)
+    for child in element:
+        if child.tag in _PROPERTIES:
+            second.append(deepcopy(child))
+    for tag in ('w:id', 'w:dataBinding'):
+        for child in second.findall('%s/%s' % (qn('w:sdtPr'), qn(tag))):
+            child.getparent().remove(child)
+    return second
 
 
 def _mark_type(child):
