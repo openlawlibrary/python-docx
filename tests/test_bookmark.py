@@ -17,6 +17,11 @@ from .unitutil.cxml import element, xml
 from .unitutil.mock import instance_mock
 
 
+def _fails(reason, raises=AssertionError):
+    """Mark a test that describes the correct result of a known bug."""
+    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
+
+
 class DescribeBookmarks(object):
 
     @pytest.mark.parametrize('cxml, expected', [
@@ -131,6 +136,128 @@ class DescribeBookmarkParent(object):
             document_part_.element[0], _Parent(document_part_))
         paragraph.start_bookmark('A')
         document_part_.iter_story_parts.assert_called_once_with()
+
+
+class DescribeBookmarks_of_a_document(object):
+
+    def it_gets_a_bookmark_by_its_name(self):
+        document = Document()
+        for name in ('A', 'B', 'C'):
+            paragraph = document.add_paragraph(name)
+            paragraph.end_bookmark(paragraph.start_bookmark(name))
+        bookmark = document.bookmarks.get('B')
+        assert (bookmark.name, bookmark.id) == ('B', 1)
+        with pytest.raises(KeyError):
+            document.bookmarks.get('D')
+
+    def it_gets_bookmarks_by_their_position(self):
+        document = Document()
+        for name in ('A', 'B', 'C'):
+            paragraph = document.add_paragraph(name)
+            paragraph.end_bookmark(paragraph.start_bookmark(name))
+        assert document.bookmarks[-1].name == 'C'
+        assert [b.name for b in document.bookmarks[1:]] == ['B', 'C']
+
+    @pytest.mark.parametrize('place', ['table', 'paragraph'])
+    def it_has_the_marks_of_a_table_or_a_paragraph(self, place):
+        document = Document()
+        parent = {
+            'table': lambda: document.add_table(1, 1),
+            'paragraph': lambda: document.add_paragraph('x'),
+        }[place]()
+        parent.end_bookmark(parent.start_bookmark('A'))
+        parent.start_bookmark('no end')
+        assert sorted(start.name for start in parent.bookmark_starts) == [
+            'A', 'no end']
+        assert [end.id for end in parent.bookmark_ends] == [0]
+
+    @pytest.mark.parametrize('place', ['document', 'table', 'paragraph'])
+    def it_has_a_bookmark_in_each_place(self, place):
+        document = Document()
+        parent = {
+            'document': lambda: document,
+            'table': lambda: document.add_table(1, 1),
+            'paragraph': lambda: document.add_paragraph('x'),
+        }[place]()
+        parent.end_bookmark(parent.start_bookmark('A'))
+        assert [b.name for b in document.bookmarks] == ['A']
+
+    def it_adds_a_bookmark_of_a_document_after_its_content(self):
+        document = Document()
+        document.add_paragraph('x')
+        document.end_bookmark(document.start_bookmark('A'))
+        assert [child.tag.split('}')[1] for child in document.element.body] == [
+            'p', 'bookmarkStart', 'bookmarkEnd', 'sectPr']
+
+    def it_starts_a_bookmark_of_a_table_before_its_rows(self):
+        table = Document().add_table(1, 1)
+        table.end_bookmark(table.start_bookmark('A'))
+        assert [child.tag.split('}')[1] for child in table._tbl] == [
+            'bookmarkStart', 'tblPr', 'tblGrid', 'tr', 'bookmarkEnd']
+
+    @pytest.mark.parametrize('place', ['header', 'footnote'])
+    @_fails('only the document part can list the bookmarks', AttributeError)
+    def it_has_a_bookmark_in_a_header_or_a_note(self, place):
+        # ids and names are for the whole document, not for one part
+        document = Document()
+        body = document.add_paragraph('x')
+        body.end_bookmark(body.start_bookmark('in body'))
+        if place == 'header':
+            paragraph = document.sections[0].header.paragraphs[0]
+        else:
+            paragraph = body.add_footnote().add_paragraph('x')
+        with pytest.raises(KeyError):
+            paragraph.start_bookmark('in body')
+        paragraph.end_bookmark(paragraph.start_bookmark('A'))
+        assert {b.name: b.id for b in document.bookmarks} == {
+            'in body': 0, 'A': 1}
+
+    @_fails('the method is there, but its element is not', AttributeError)
+    def it_has_a_bookmark_in_a_table_cell(self):
+        document = Document()
+        cell = document.add_table(1, 1).cell(0, 0)
+        cell.end_bookmark(cell.start_bookmark('A'))
+        assert [b.name for b in document.bookmarks] == ['A']
+        # w:tcPr must be first
+        assert [child.tag.split('}')[1] for child in cell._tc
+                if not child.tag.endswith('}p')] == [
+            'tcPr', 'bookmarkStart', 'bookmarkEnd']
+
+    @_fails('the element is added at the end of its parent')
+    def it_starts_a_bookmark_of_a_paragraph_before_all_its_content(self):
+        paragraph = Document().add_paragraph()
+        paragraph.add_hyperlink('the rule', 'rule_1')
+        paragraph.add_run('x')
+        paragraph.end_bookmark(paragraph.start_bookmark('A'))
+        assert [child.tag.split('}')[1] for child in paragraph._p] == [
+            'bookmarkStart', 'hyperlink', 'r', 'bookmarkEnd']
+
+    @_fails('the start is put before <w:pPr>, which must be first')
+    def it_keeps_the_paragraph_properties_first(self):
+        paragraph = Document().add_paragraph('x', style='Heading 1')
+        paragraph.end_bookmark(paragraph.start_bookmark('A'))
+        assert [child.tag.split('}')[1] for child in paragraph._p] == [
+            'pPr', 'bookmarkStart', 'r', 'bookmarkEnd']
+
+    @pytest.mark.parametrize('of_run', [False, True])
+    @_fails('a run goes before the first bookmark end')
+    def it_leaves_out_of_a_bookmark_what_is_added_after_it(self, of_run):
+        paragraph = Document().add_paragraph('a')
+        parent = paragraph.runs[0] if of_run else paragraph
+        parent.end_bookmark(parent.start_bookmark('A'))
+        paragraph.add_hyperlink('b', 'rule_1')
+        paragraph.add_run('c')
+        paragraph.add_footnote()
+        assert [child.tag.split('}')[1] for child in paragraph._p] == [
+            'bookmarkStart', 'r', 'bookmarkEnd', 'hyperlink', 'r', 'r']
+
+    @_fails('the marks are put in the run, where they are not allowed')
+    def it_puts_the_marks_of_a_run_around_it(self):
+        paragraph = Document().add_paragraph('x')
+        run = paragraph.runs[0]
+        run.end_bookmark(run.start_bookmark('A'))
+        assert [child.tag.split('}')[1] for child in paragraph._p] == [
+            'bookmarkStart', 'r', 'bookmarkEnd']
 
 
 # helpers ------------------------------------------------------------
