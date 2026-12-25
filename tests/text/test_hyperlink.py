@@ -20,11 +20,6 @@ def _fails(reason, raises=AssertionError):
     return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
 
 
-def _some_fail(reason, run=True):
-    """Mark a test of which some cases, but not all, fail with a known bug."""
-    return pytest.mark.xfail(strict=False, run=run, reason=reason)
-
-
 class DescribeHyperlink(object):
 
     def it_knows_the_url_of_a_hyperlink_in_the_body(self):
@@ -94,7 +89,6 @@ class DescribeHyperlink(object):
         hyperlink = paragraph.add_hyperlink('the site', 'https://example.com/')
         assert hyperlink.link == 'https://example.com/'
 
-    @_fails('the anchor is left out')
     def it_knows_the_place_in_the_page_that_it_leads_to(self):
         # Word opens the page at the anchor, although the spec says that r:id
         # supersedes w:anchor (17.16.22).
@@ -119,7 +113,6 @@ class DescribeHyperlink(object):
         'a.pdf#page=2',
         '#part',
     ])
-    @_some_fail('it is written as the name of a bookmark')
     def it_can_have_any_url(self, url):
         hyperlink = Document().add_paragraph().add_hyperlink('x', url)
         assert hyperlink._h.anchor is None
@@ -135,7 +128,6 @@ class DescribeHyperlink(object):
         assert hyperlink.link == url
 
     @pytest.mark.parametrize('name', ['rIdentity', 'sec-1.2', '§ 1'])
-    @_some_fail('a name that starts with "rId" is read as a relationship')
     def it_can_lead_to_a_bookmark_with_any_name(self, name):
         hyperlink = Document().add_paragraph().add_hyperlink('x', name)
         assert hyperlink._h.anchor == hyperlink.link == name

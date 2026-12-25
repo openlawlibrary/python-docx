@@ -20,17 +20,19 @@ class Hyperlink(Parented):
     @property
     def link(self):
         """
-        String that can be either an URL or an |Bookmark| name. The URL is a
+        String that can be either an URL or an |Bookmark| name. A URL can
+        have a place in its page, as in ``https://example.com/a#part2``. It is a
         relationship of the part that holds the hyperlink, e.g. the footnotes
         part for a hyperlink in a footnote. Earlier versions wrote the
         relationship of each hyperlink to the main document part, so the URL
         of a hyperlink whose part does not have the relationship comes from
         there.
         """
-        rId = self._h.relationship_id
+        rId, anchor = self._h.relationship_id, self._h.anchor
         if not rId:
-            return self._h.anchor
+            return anchor
         rels = self.part.rels
         if rId not in rels:
             rels = find_containing_document(self).part.rels
-        return rels[rId].target_ref
+        url = rels[rId].target_ref
+        return '%s#%s' % (url, anchor) if anchor else url

@@ -48,6 +48,11 @@ _FIELD_MARK = 'w:r/w:fldChar{w:fldCharType=%s}'
 
 class DescribeParagraph(object):
 
+    @pytest.mark.parametrize('reference', ['a:b', 'a/b', 'a\\b', 'a?b', 'a#b'])
+    def it_takes_each_of_these_characters_for_a_url(self, reference):
+        link = Document().add_paragraph().add_hyperlink('t', reference)
+        assert link._h.xpath('@r:id') and not link._h.xpath('@w:anchor')
+
     @pytest.mark.parametrize('wrapper', [
         'w:hyperlink{w:anchor=x}', 'w:sdt/w:sdtContent',
         'w:smartTag{w:element=x}', 'w:ins{w:id=1,w:author=x}',

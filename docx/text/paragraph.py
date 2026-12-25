@@ -17,7 +17,7 @@ from ..enum.style import WD_STYLE_TYPE
 from .parfmt import ParagraphFormat
 from .run import Run
 from .hyperlink import Hyperlink
-from ..shared import Parented, Length, find_containing_document, is_valid_url, lazyproperty, Inches, Pt
+from ..shared import Parented, Length, find_containing_document, lazyproperty, Inches, Pt
 from ..oxml.ns import nsmap, qn
 from ..oxml.text.hyperlink import CT_Hyperlink
 from docx.bookmark import BookmarkParent
@@ -127,16 +127,16 @@ class Paragraph(Parented, BookmarkParent):
 
     def add_hyperlink(self, text, reference):
         """
-        Append a ``<w:hyperlink>`` element.
-        The passed `reference` can be a valid URL address or
-        an bookmark name.
+        Append a ``<w:hyperlink>`` element. *reference* is a URL or the name
+        of a bookmark. It is a URL if it has one of the characters ``: / \\ ? #``,
+        which Word does not allow in the name of a bookmark.
         """
-        if is_valid_url(reference):
+        if any(char in reference for char in ':/\\?#'):
             # Store the URL as a relationship of the part that holds this
             # paragraph, e.g. the footnotes part for a footnote.
             rId = self.part.relate_to(reference, RT.HYPERLINK, True)
-            reference = rId
-        return Hyperlink(self._p.add_hyperlink(text, reference), self)
+            return Hyperlink(self._p.add_hyperlink(text, rId=rId), self)
+        return Hyperlink(self._p.add_hyperlink(text, anchor=reference), self)
 
     def add_run(self, text=None, style=None):
         """
