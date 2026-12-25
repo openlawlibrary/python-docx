@@ -41,9 +41,6 @@ def _add(parent, *contents):
 
 class DescribeDocument_flatten_fields(object):
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_text_of_a_field_and_no_run_that_shows_nothing(self):
         document = Document()
         (paragraph,) = _add(
@@ -54,9 +51,6 @@ class DescribeDocument_flatten_fields(object):
         assert [run.text for run in paragraph.runs] == ['Page ', '10', ' of']
         assert not paragraph._p.has_fields
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_flattens_a_field_that_goes_on_in_other_paragraphs(self):
         # a table of contents, with a field for the page in each entry
         page = _B + _code('PAGEREF') + _S + _text('%d') + _E
@@ -83,9 +77,6 @@ class DescribeDocument_flatten_fields(object):
         assert not document.element.xpath(
             '//w:fldSimple | //w:fldChar | //w:instrText')
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_flattens_the_fields_of_a_header(self):
         document = Document()
         header = document.sections[0].header
@@ -94,9 +85,6 @@ class DescribeDocument_flatten_fields(object):
         assert header.paragraphs[-1].text == '4'
         assert not header._element.xpath('.//w:fldChar')
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_does_not_take_a_field_in_a_text_box_for_the_one_around_it(self):
         box = (
             '<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml">'
@@ -118,9 +106,6 @@ class DescribeDocument_flatten_fields(object):
         _B + _code('X') + _S + _text('a'),  # never ends
         _text('a') + _E,                    # never starts
     ])
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_leaves_a_damaged_field_as_it_is(self, content):
         document = Document()
         (paragraph,) = _add(document.element.body, content)
@@ -129,9 +114,6 @@ class DescribeDocument_flatten_fields(object):
         assert paragraph._p.xml == before
         assert paragraph.text == 'a'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_allows_every_edit_after_it(self):
         document = Document()
         (paragraph,) = _add(
@@ -142,9 +124,6 @@ class DescribeDocument_flatten_fields(object):
         paragraph.replace_char('0', '1')
         assert paragraph.text == '11'
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_text_after_a_field_without_an_end(self):
         document = Document()
         paragraphs = _add(
@@ -157,9 +136,6 @@ class DescribeDocument_flatten_fields(object):
         assert [p._p.has_fields for p in paragraphs] == [
             True, False, False, False]
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_removes_a_hidden_part_that_goes_on_in_another_paragraph(self):
         document = Document()
         paragraphs = _add(
@@ -192,9 +168,6 @@ class DescribeRun_InAField(object):
         (_B + _code('PAGE') + _S + _PICTURE + _text('10') + _E, 4),
         (_B + _code('TOC') + _S + _text('One'), 3),
     ], ids=['begin', 'code', 'separate', 'part', 'picture', 'text', 'no end'])
-    @pytest.mark.xfail(
-        raises=(IndexError, pytest.fail.Exception),
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_cannot_be_cleared_if_a_part_of_the_field_is_left(
             self, content, index):
         paragraph = _p(content)
@@ -206,9 +179,6 @@ class DescribeRun_InAField(object):
     @pytest.mark.parametrize('result', [
         _text('10'), _PICTURE, _B + _code('REF x') + _S + _text('10') + _E,
         _text('10').replace('</w:r>', '<w:tab/></w:r>')])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_takes_the_field_with_it_when_all_that_it_shows_is_cleared(
             self, result):
         paragraph = _p(
@@ -220,9 +190,6 @@ class DescribeRun_InAField(object):
         assert paragraph.run_text == 'ab'
         assert not paragraph._p.has_fields
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_takes_a_field_with_it_that_ends_in_the_cleared_run(self):
         paragraph = _p(
             _B + _code('PAGE') + _S + '<w:r><w:t>10</w:t>'
@@ -237,9 +204,6 @@ class DescribeRun_InAField(object):
         lambda run: run.add_picture('no file is read')],
         ids=['text', 'add_text', 'add_tab', 'add_break', 'add_picture'])
     @pytest.mark.parametrize('index', [1, 2])
-    @pytest.mark.xfail(
-        raises=(AttributeError, pytest.fail.Exception),
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_cannot_get_content_where_an_update_would_remove_it(
             self, index, edit):
         paragraph = _p(_B + _code('PAGE') + _S + _text('10') + _E)
@@ -248,18 +212,12 @@ class DescribeRun_InAField(object):
             edit(paragraph.runs[index])
         assert paragraph._p.xml == before
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_can_give_a_field_its_first_result(self):
         paragraph = _p(_B + _code('PAGE') + _S + '<w:r/>' + _E)
         paragraph.runs[3].text = '7'
         assert paragraph.run_text == '7'
         assert paragraph._p.has_fields
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_can_build_a_field(self):
         paragraph = _p(_text('Page '))
         paragraph.add_run().add_fldChar('begin')
@@ -329,9 +287,6 @@ class DescribeSdt_WithAField(object):
         assert control.text == ''
         assert next(document.element.iter(qn('w:fldChar')), None) is None
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def but_it_cannot_be_cleared_with_a_part_of_a_field(self):
         paragraph = _p(
             _B + _code('REF x') + _S + '<w:sdt><w:sdtContent>%s'
@@ -361,9 +316,6 @@ class DescribeParagraph_WithAField(object):
 
     @pytest.mark.parametrize('new_text', [
         'Seite 1 von 9', 'Seite 1.', 'p. 1, step 1'])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_does_not_make_its_result_plain_text_unasked(self, new_text):
         # it is not known which part of the new text is the field
         content = (
@@ -389,9 +341,6 @@ class DescribeParagraph_WithAField(object):
     @pytest.mark.parametrize('pairs, expected', [
         ((('x', 'a'), ('a1', 'Q')), None),
         ((('x12', 'a'), ('1', 'Q')), 'a')])
-    @pytest.mark.fails_for(
-        cases=['pairs0-None'], raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_makes_all_the_replacements_or_none(self, pairs, expected):
         # a pair finds text only in one run, so the field is in one
         paragraph = _p(
