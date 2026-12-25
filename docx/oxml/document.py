@@ -5,8 +5,9 @@ Custom element classes that correspond to the document part, e.g.
 <w:document>.
 """
 
-from .xmlchemy import BaseOxmlElement, ZeroOrOne, ZeroOrMore
-from .ns import qn, nsmap
+from .blkcntnr import CT_BlockContainer
+from .xmlchemy import BaseOxmlElement, ZeroOrOne
+from .ns import qn
 
 
 class CT_Document(BaseOxmlElement):
@@ -39,16 +40,11 @@ class CT_Document(BaseOxmlElement):
         return self.sectPr_lst[-1]
 
 
-class CT_Body(BaseOxmlElement):
+class CT_Body(CT_BlockContainer):
     """
     ``<w:body>``, the container element for the main document story in
     ``document.xml``.
     """
-    sdt = ZeroOrMore('w:sdt', successors=('w:p',))
-    bookmarkStart = ZeroOrMore("w:bookmarkStart", successors=("w:sectPr",))
-    bookmarkEnd = ZeroOrMore("w:bookmarkEnd", successors=("w:sectPr",))
-    p = ZeroOrMore('w:p', successors=('w:sectPr',))
-    tbl = ZeroOrMore('w:tbl', successors=('w:sectPr',))
     sectPr = ZeroOrOne('w:sectPr', successors=())
 
     def add_section_break(self):

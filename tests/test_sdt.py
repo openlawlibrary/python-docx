@@ -250,8 +250,6 @@ class DescribeDocument_sdts(object):
         assert control.name == 'name'
         assert control.properties._element.alias_val == 'Title'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the element is added at the end of its parent')
     def it_adds_a_control_after_the_text_and_before_the_section_properties(
             self):
         document = Document()
@@ -264,17 +262,11 @@ class DescribeDocument_sdts(object):
         ({}, 0), ({'temporary': 'false'}, 0), ({'temporary': 'true'}, 1),
         ({'temporary': True}, 1), ({'temporary': False}, 0),
     ])
-    @pytest.mark.fails_for(
-        cases=['kwargs2-1', 'kwargs3-1'], raises=AssertionError,
-        reason='the element is added at the end of its parent')
     def it_makes_a_control_that_stays_unless_asked(self, kwargs, expected):
         control = Document().add_paragraph().add_sdt('name', **kwargs)
         assert len(control._element.xpath('w:sdtPr/w:temporary')) == expected
 
     @pytest.mark.parametrize('place', ['header', 'footnote'])
-    @pytest.mark.fails_for(
-        cases=['footnote'], raises=AttributeError,
-        reason='the element is added at the end of its parent')
     def it_adds_a_control_to_a_header_or_a_note(self, place):
         document = Document()
         parent = {
@@ -285,8 +277,6 @@ class DescribeDocument_sdts(object):
         assert list(parent.sdts) == ['a']
         assert parent._element[-1].tag.endswith('}sdt')
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the method is there, but its element is not')
     def it_adds_a_control_to_a_table_cell(self):
         cell = Document().add_table(1, 1).cell(0, 0)
         cell.add_sdt('a').add_paragraph('x')
@@ -368,7 +358,6 @@ class DescribeParagraph_add_sdt(object):
             'name', text='x', alias_name=alias_name)
         assert control.properties._element.alias_val == expected
 
-    @pytest.mark.xfail(raises=AssertionError, reason='w:alias is written after w:tag')
     def it_writes_the_properties_in_the_order_of_the_schema(self):
         control = Document().add_paragraph().add_sdt('name')
         tags = [c.tag.split('}')[1] for c in control.properties._element]

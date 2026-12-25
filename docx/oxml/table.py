@@ -7,6 +7,7 @@ from __future__ import (
 )
 
 from . import parse_xml
+from .blkcntnr import CT_BlockContainer
 from ..enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_ROW_HEIGHT_RULE
 from ..exceptions import InvalidSpanError
 from .ns import nsdecls, qn
@@ -15,7 +16,7 @@ from .simpletypes import (
     ST_Merge, ST_TblLayoutType, ST_TblWidth, ST_TextDirection, ST_TwipsMeasure, XsdInt, ST_Border, ST_DecimalNumber
 )
 from .xmlchemy import (
-    BaseOxmlElement, OneAndOnlyOne, OneOrMore, OptionalAttribute,
+    BaseOxmlElement, OneAndOnlyOne, OptionalAttribute,
     RequiredAttribute, ZeroOrOne, ZeroOrMore
 )
 
@@ -294,12 +295,12 @@ class CT_TblCellMar(BaseOxmlElement):
     ``<w:tblCellMar>`` element, specifying default table cell margins.
     """
     _tag_seq = (
-        'w:top', 'w:left', 'w:bottom', 'w:right'
+        'w:top', 'w:start', 'w:left', 'w:bottom', 'w:end', 'w:right'
     )
     t = ZeroOrOne('w:top', successors=_tag_seq[1:])
-    l = ZeroOrOne('w:left', successors=_tag_seq[2:])
-    b = ZeroOrOne('w:bottom', successors=_tag_seq[3:])
-    r = ZeroOrOne('w:right', successors=_tag_seq[4:])
+    l = ZeroOrOne('w:left', successors=_tag_seq[3:])
+    b = ZeroOrOne('w:bottom', successors=_tag_seq[4:])
+    r = ZeroOrOne('w:right', successors=_tag_seq[6:])
 
     @property
     def top(self):
@@ -501,12 +502,10 @@ class CT_TblWidth(BaseOxmlElement):
         self.t = val
 
 
-class CT_Tc(BaseOxmlElement):
+class CT_Tc(CT_BlockContainer):
     """`w:tc` table cell element"""
 
     tcPr = ZeroOrOne('w:tcPr')  # bunches of successors, overriding insert
-    p = OneOrMore('w:p')
-    tbl = OneOrMore('w:tbl')
 
     @property
     def borders(self):
@@ -725,8 +724,6 @@ class CT_Tc(BaseOxmlElement):
         # add back the required minimum single empty <w:p> element
         self.append(self._new_p())
 
-    def _new_tbl(self):
-        return CT_Tbl.new()
 
     @property
     def _next_tc(self):
@@ -896,13 +893,13 @@ class CT_TcBorders(BaseOxmlElement):
     ``<w:tcBorders>`` element, defining table and table cells border properties.
     """
     _tag_seq = (
-        'w:top', 'w:left', 'w:bottom', 'w:right', 'w:insideH',
-        'w:insideV', 'w:tl2br', 'w:tr2bl'
+        'w:top', 'w:start', 'w:left', 'w:bottom', 'w:end', 'w:right',
+        'w:insideH', 'w:insideV', 'w:tl2br', 'w:tr2bl'
     )
     t = ZeroOrOne('w:top', successors=_tag_seq[1:])
-    l = ZeroOrOne('w:left', successors=_tag_seq[2:])
-    b = ZeroOrOne('w:bottom', successors=_tag_seq[3:])
-    r = ZeroOrOne('w:right', successors=_tag_seq[4:])
+    l = ZeroOrOne('w:left', successors=_tag_seq[3:])
+    b = ZeroOrOne('w:bottom', successors=_tag_seq[4:])
+    r = ZeroOrOne('w:right', successors=_tag_seq[6:])
     del _tag_seq
 
     @property
