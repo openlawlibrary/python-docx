@@ -168,7 +168,6 @@ class DescribeParagraph_hyperlinks(object):
         # not valid, but read all the same
         '<w:ins w:id="1" w:author="A">%s</w:ins>',
     ])
-    @_fails('only direct children of the paragraph are read')
     def it_has_the_hyperlinks_in_other_elements(self, container):
         paragraph = _paragraph(
             container % '<w:hyperlink w:anchor="a">%s</w:hyperlink>'

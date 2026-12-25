@@ -12,6 +12,9 @@ from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 from docx.shared import Twips
+from docx.text.paragraph import Paragraph
+
+from .unitutil.cxml import element
 
 
 def _fails(reason, raises=AssertionError):
@@ -99,13 +102,11 @@ class DescribeContentControl(object):
         assert paragraph.sdts[0].text == paragraph.text == 'Page 5'
 
     @pytest.mark.parametrize('off', ['0', 'false', 'off'])
-    @_fails('only the presence of <w:showingPlcHdr> is read')
     def it_is_not_empty_if_the_placeholder_is_turned_off(self, off):
         paragraph = _add(Document(), _control(
             'a', _run('x'), '<w:showingPlcHdr w:val="%s"/>' % off))
         assert paragraph.sdts[0].is_empty is False
 
-    @_fails('it needs a <w:sdtPr>', AttributeError)
     def it_can_have_no_properties(self):
         # <w:sdtPr> is optional
         document = Document()
@@ -115,7 +116,6 @@ class DescribeContentControl(object):
         assert (control.name, control.is_empty) == (None, False)
         assert len(document.sdts_all) == 1
 
-    @_fails('the content is taken as required', AttributeError)
     def it_can_have_no_content(self):
         # <w:sdtContent> is optional
         paragraph = _add(Document(), (
@@ -129,7 +129,6 @@ class DescribeContentControl(object):
         paragraph = _add(Document(), _control('a', _run('x')))
         assert paragraph.sdts[0].properties._element.alias_val is None
 
-    @_fails('the text of moved runs is read at their old place, too')
     def it_leaves_out_text_that_was_moved_away(self):
         # a move needs both ranges, with the same name (17.13.5.22)
         paragraph = _add(Document(), _control('a', (
@@ -241,6 +240,20 @@ class DescribeDocument_sdts(object):
 
 class DescribeParagraph_add_sdt(object):
 
+    @pytest.mark.parametrize('kwargs, count', [
+        (dict(text=''), 1), (dict(text='a'), 0)])
+    def it_shows_a_bold_placeholder_in_an_empty_control(self, kwargs, count):
+        paragraph = Document().add_paragraph()
+        paragraph.add_sdt('tag', **kwargs)
+        assert len(paragraph._p.xpath(
+            'w:sdt[w:sdtPr/w:showingPlcHdr]/w:sdtContent/w:r[w:rPr/w:b]'
+        )) == count
+
+    def it_takes_the_tag_for_the_title_of_a_block_control(self):
+        document = Document()
+        document._body.add_sdt('tag')
+        assert document.element.xpath('.//w:sdtPr/w:alias/@w:val') == ['tag']
+
     def it_adds_a_control_with_text(self):
         paragraph = Document().add_paragraph('a ')
         control = paragraph.add_sdt('name', text='b')
@@ -249,7 +262,6 @@ class DescribeParagraph_add_sdt(object):
         assert paragraph.text == 'a b'
 
     @pytest.mark.parametrize('text', [' a ', 'a\tb', 'a\nb'])
-    @_fails('spaces, tabs and line breaks are not written as Word needs')
     def it_writes_the_text_as_a_run_does(self, text):
         # xml:space="preserve", <w:tab/> and <w:br/>, as `add_run()` writes
         document = Document()
@@ -318,7 +330,6 @@ class DescribeParagraph_sdts(object):
         '<w:ins w:id="1" w:author="A">%s</w:ins>',
         '<w:smartTag w:element="e">%s</w:smartTag>',
     ])
-    @_fails('only direct children of the paragraph are read')
     def it_has_the_controls_in_other_elements(self, container):
         paragraph = _add(
             Document(), container % _control('a', _run('x')))
@@ -337,13 +348,37 @@ class DescribeParagraph_sdts(object):
             Document(), container % _control('a', _run('x')))
         assert paragraph.sdts == []
 
-    @_fails('only direct children of the paragraph are read')
     def it_finds_a_control_in_two_other_elements(self):
         paragraph = _add(Document(), (
             '<w:hyperlink w:anchor="a"><w:ins w:id="1" w:author="A">%s'
             '</w:ins></w:hyperlink>' % _control('a', _run('x'))
             + _control('b', _run('y'))))
         assert [control.name for control in paragraph.sdts] == ['a', 'b']
+
+
+class DescribeParagraph_sdts_InATextBox(object):
+
+    @pytest.mark.parametrize('content', [
+        'w:sdt/(w:sdtPr/w:tag{w:val=x},w:sdtContent/w:p/w:r/w:t"a")',
+        'w:p/w:sdt/(w:sdtPr/w:tag{w:val=x},w:sdtContent/w:r/w:t"a")',
+    ], ids=['around a paragraph', 'in a paragraph'])
+    def it_does_not_include_a_control_in_a_text_box(self, content):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:pict/w:txbxContent/%s,w:sdt/(w:sdtPr/w:tag{w:val=y},'
+            'w:sdtContent/w:r/w:t"b"))' % content), None)
+        assert [control.name for control in paragraph.sdts] == ['y']
+
+
+class DescribeSdt_Incomplete(object):
+
+    def it_has_no_tag_without_properties(self):
+        sdt = _incomplete('w:sdt/w:sdtContent/w:r/w:t"x"')
+        assert (sdt.properties.tag, sdt.name, sdt.text) == (None, None, 'x')
+        assert not sdt.properties.active_placeholder
+
+
+def _incomplete(cxml):
+    return Paragraph(element('w:p/' + cxml), None).sdts[0]
 
 
 def _add(document, content):
