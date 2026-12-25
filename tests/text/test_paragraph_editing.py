@@ -19,11 +19,6 @@ _WITH_HYPERLINK = (
     'w:p/(w:r/w:t"ab",w:hyperlink{r:id=rId1}/w:r/w:t"cd",w:r/w:t"ef")')
 
 
-def _fails(reason, raises=AssertionError):
-    """Mark a test that describes the correct result of a known bug."""
-    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
-
-
 class DescribeParagraphEditing(object):
     """
     In the tests, ``*bold*`` is bold text and ``|`` is between two runs.
@@ -148,7 +143,6 @@ class DescribeParagraphEditing_Numbered(object):
         ('ab 1',             '1',   '9',   'ab 9'),
         ('ab',               '1.',  'X',   'ab'),
     ])
-    @_fails('the edit counts the list number', (AssertionError, IndexError))
     def it_replaces_text_of_a_numbered_paragraph(
             self, text, old, new, expected):
         paragraph = _document_with_list(text).paragraphs[0]
@@ -173,10 +167,9 @@ class DescribeParagraphEditing_Numbered(object):
         paragraphs = _document_with_list('abcd').paragraphs[0].split(1, 3)
         assert [p.run_text for p in paragraphs] == ['a', 'bc', 'd']
 
-    @_fails('the edit counts the list number', pytest.fail.Exception)
     def it_raises_on_a_range_to_remove_that_is_longer_than_the_text(self):
         paragraph = _document_with_list('ab').paragraphs[0]
-        with pytest.raises((AssertionError, ValueError)):
+        with pytest.raises(ValueError):
             paragraph.remove_text(0, 4)
 
 
@@ -897,7 +890,6 @@ class DescribeParagraphEditing_Positions(object):
             paragraph.insert_text(position, 'x')
         assert paragraph.text == 'ab'
 
-    @_fails('the positions count the number of the item', pytest.fail.Exception)
     def it_raises_on_an_insert_beyond_the_text_of_a_list_item(self):
         paragraph = _document_with_list('abcd').paragraphs[0]
         with pytest.raises(ValueError):

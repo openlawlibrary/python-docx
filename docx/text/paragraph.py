@@ -328,7 +328,7 @@ class Paragraph(Parented, BookmarkParent):
             r._r.increment_containing_endnote_reference_ids()
 
     def split(self, *positions, force=False):
-        """Splits paragraph at given positions keeping formatting.
+        """Splits paragraph at given positions in ``run_text`` keeping formatting.
 
         This paragraph keeps the content up to the first position. A new
         paragraph with the same properties follows it for each different
@@ -343,7 +343,7 @@ class Paragraph(Parented, BookmarkParent):
 
         """
         for position in positions:
-            self._check_position(position, 1, len(self.text) - 1)
+            self._check_position(position, 1, len(self.run_text) - 1)
         self._check_can_split_at(positions, force)
         paras = [self]
         # from the last, so that the positions before it stay the same
@@ -404,10 +404,12 @@ class Paragraph(Parented, BookmarkParent):
 
     def remove_text(self, start=0, end=-1):
         """
-        Removes part of text retaining runs and styling. Raises |ValueError|
-        when there is no such text, or when a position is inside a symbol.
+        Removes part of ``run_text`` retaining runs and styling. The positions
+        do not count the list number, which is no part of the runs. Raises
+        |ValueError| when there is no such text, or when a position is inside
+        a symbol.
         """
-        length = len(self.text)
+        length = len(self.run_text)
         end = length if end == -1 else end
         self._check_position(start, 0, length - 1)
         self._check_position(end, start + 1, length)
@@ -646,7 +648,8 @@ class Paragraph(Parented, BookmarkParent):
 
     def insert_text(self, position, new_text, force=False):
         """
-        Inserts text at a given position. Text next to a complex field goes
+        Inserts text at a given position in ``run_text``, which does not have
+        the list number. Text next to a complex field goes
         outside it. Raises |ValueError| when the position is inside a field,
         because the next update of the field would remove the text. With
         *force*, all the fields of the paragraph become plain text instead,
@@ -654,7 +657,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         if not new_text:
             return self
-        self._check_position(position, 0, len(self.text))
+        self._check_position(position, 0, len(self.run_text))
         if position in self._p.positions_in_symbols:
             if not force:
                 raise ValueError('position %d is inside a symbol' % position)
@@ -672,7 +675,8 @@ class Paragraph(Parented, BookmarkParent):
 
     def replace_text(self, old_text, new_text):
         """
-        Replace all occurences of old_text with new_text. Keep runs formatting.
+        Replace all occurences of old_text in ``run_text`` with new_text. Keep
+        runs formatting. The list number is not searched.
         old_text can span multiple runs. Only the characters that differ
         change. New text of another length goes to the run where the first of
         them is. It goes into a field if all the replaced text beside it is
@@ -681,7 +685,7 @@ class Paragraph(Parented, BookmarkParent):
         if not new_text:
             raise ValueError('there is no new text')
         _check_old_text(old_text)
-        ranges = _ranges_of(old_text, new_text, self.text)
+        ranges = _ranges_of(old_text, new_text, self.run_text)
         if ranges:
             self._p.replace_ranges(ranges)
         return self
