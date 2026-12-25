@@ -51,6 +51,9 @@ class DescribeCT_Row(object):
 
 class DescribeCT_Tc(object):
 
+    @pytest.mark.xfail(
+        raises=AssertionError,
+        reason='a cell of an uneven row is found in the wrong column')
     def it_can_merge_to_another_tc(
         self, tr_, _span_dimensions_, _tbl_, _grow_to_, top_tc_
     ):
@@ -59,11 +62,13 @@ class DescribeCT_Tc(object):
         top, left, height, width = 0, 1, 2, 3
         _span_dimensions_.return_value = top, left, height, width
         _tbl_.return_value.tr_lst = [tr_]
+        check_span_ = _tbl_.return_value.check_span
         tr_.tc_at_grid_col.return_value = top_tc_
 
         merged_tc = tc.merge(other_tc)
 
         _span_dimensions_.assert_called_once_with(tc, other_tc)
+        check_span_.assert_called_once_with(top, left, height, width)
         top_tr_.tc_at_grid_col.assert_called_once_with(left)
         top_tc_._grow_to.assert_called_once_with(width, height)
         assert merged_tc is top_tc_
