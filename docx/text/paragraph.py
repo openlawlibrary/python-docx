@@ -350,6 +350,7 @@ class Paragraph(Parented, BookmarkParent):
         is true, turn fields and symbols into plain text, and unlink the
         control from its data.
         """
+        self._p.expand_simple_fields()
         self._p.allow_edit_at(positions, force)
         in_field = [
             position for position in positions
@@ -639,6 +640,7 @@ class Paragraph(Parented, BookmarkParent):
         if not new_text:
             return self
         self._check_position(position, 0, len(self.run_text))
+        self._p.expand_simple_fields()
         self._p.allow_edit_at((position,), force)
         target = self._p.run_to_insert(position)
         allow_edit(
@@ -699,6 +701,7 @@ class Paragraph(Parented, BookmarkParent):
         return self._strip(chars, force)
 
     def _strip(self, chars, force, left=True, right=True):
+        self._p.expand_simple_fields()
         text = self.run_text
         length = len(text)
         start = length - len(text.lstrip(chars)) if left else 0
