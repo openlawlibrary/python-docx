@@ -102,14 +102,11 @@ class DescribeContentControl(object):
         assert paragraph.sdts[0].text == paragraph.text == 'Page 5'
 
     @pytest.mark.parametrize('off', ['0', 'false', 'off'])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only the presence of <w:showingPlcHdr> is read')
     def it_is_not_empty_if_the_placeholder_is_turned_off(self, off):
         paragraph = _add(Document(), _control(
             'a', _run('x'), '<w:showingPlcHdr w:val="%s"/>' % off))
         assert paragraph.sdts[0].is_empty is False
 
-    @pytest.mark.xfail(raises=AttributeError, reason='it needs a <w:sdtPr>')
     def it_can_have_no_properties(self):
         # <w:sdtPr> is optional
         document = Document()
@@ -119,7 +116,6 @@ class DescribeContentControl(object):
         assert (control.name, control.is_empty) == (None, False)
         assert len(document.sdts_all) == 1
 
-    @pytest.mark.xfail(raises=AttributeError, reason='the content is taken as required')
     def it_can_have_no_content(self):
         # <w:sdtContent> is optional
         paragraph = _add(Document(), (
@@ -133,9 +129,6 @@ class DescribeContentControl(object):
         paragraph = _add(Document(), _control('a', _run('x')))
         assert paragraph.sdts[0].properties._element.alias_val is None
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the text of moved runs is read at their old place, too')
     def it_leaves_out_text_that_was_moved_away(self):
         # a move needs both ranges, with the same name (17.13.5.22)
         paragraph = _add(Document(), _control('a', (
@@ -307,9 +300,6 @@ class DescribeParagraph_add_sdt(object):
         assert paragraph.text == 'a b'
 
     @pytest.mark.parametrize('text', [' a ', 'a\tb', 'a\nb'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='spaces, tabs and line breaks are not written as Word needs')
     def it_writes_the_text_as_a_run_does(self, text):
         # xml:space="preserve", <w:tab/> and <w:br/>, as `add_run()` writes
         document = Document()
@@ -378,8 +368,6 @@ class DescribeParagraph_sdts(object):
         '<w:ins w:id="1" w:author="A">%s</w:ins>',
         '<w:smartTag w:element="e">%s</w:smartTag>',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the paragraph are read')
     def it_has_the_controls_in_other_elements(self, container):
         paragraph = _add(
             Document(), container % _control('a', _run('x')))
@@ -398,8 +386,6 @@ class DescribeParagraph_sdts(object):
             Document(), container % _control('a', _run('x')))
         assert paragraph.sdts == []
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the paragraph are read')
     def it_finds_a_control_in_two_other_elements(self):
         paragraph = _add(Document(), (
             '<w:hyperlink w:anchor="a"><w:ins w:id="1" w:author="A">%s'
@@ -423,9 +409,6 @@ class DescribeParagraph_sdts_InATextBox(object):
 
 class DescribeSdt_Incomplete(object):
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='a content control or a link inside another element is not found')
     def it_has_no_tag_without_properties(self):
         sdt = _incomplete('w:sdt/w:sdtContent/w:r/w:t"x"')
         assert (sdt.properties.tag, sdt.name, sdt.text) == (None, None, 'x')

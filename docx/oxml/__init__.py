@@ -83,6 +83,7 @@ element_class_lookup.set_fallback(
 from .shared import CT_DecimalNumber, CT_OnOff, CT_String  # noqa
 register_element_cls("w:evenAndOddHeaders", CT_OnOff)
 register_element_cls("w:titlePg", CT_OnOff)
+register_element_cls("w:showingPlcHdr", CT_OnOff)
 
 
 from .coreprops import CT_CoreProperties  # noqa

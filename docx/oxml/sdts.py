@@ -10,6 +10,7 @@ all occurrences of `w:sdt` within the document.
 from .blkcntnr import CT_BlockContainer
 from .xmlchemy import BaseOxmlElement, ZeroOrOne, ZeroOrMore
 from .ns import nsmap, qn
+from .shared import DELETED
 
 class CT_SdtBase(BaseOxmlElement):
     """
@@ -26,7 +27,15 @@ class CT_SdtBase(BaseOxmlElement):
 
     @property
     def name(self):
-        return self.sdtPr.name
+        sdtPr = self.sdtPr
+        return None if sdtPr is None else sdtPr.name
+
+    @property
+    def shows_placeholder(self):
+        """True if the content is the placeholder text, not real content."""
+        sdtPr = self.sdtPr
+        placeholder = None if sdtPr is None else sdtPr.active_placeholder
+        return placeholder is not None and placeholder.val
 
 class CT_SdtPr(BaseOxmlElement):
     """
@@ -78,10 +87,13 @@ class CT_SdtContentBase(CT_BlockContainer):
     r = ZeroOrMore('w:r')
 
     def iter_runs(self):
+        """
+        Generate the runs, with tracked changes read as accepted.
+        """
         def walk(el):
             for child in el:
                 if child.tag == qn('w:r'):
                     yield child
-                else:
+                elif child.tag not in DELETED:
                     yield from walk(child)
         yield from walk(self)
