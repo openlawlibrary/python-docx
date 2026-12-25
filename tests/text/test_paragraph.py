@@ -741,7 +741,7 @@ class DescribeParagraph(object):
 
     def it_can_insert_a_paragraph_before_itself(self, insert_before_fixture):
         text, style, paragraph_, add_run_calls = insert_before_fixture
-        paragraph = Paragraph(None, None)
+        paragraph = Paragraph(element('w:p'), None)
 
         new_paragraph = paragraph.insert_paragraph_before(text, style)
 

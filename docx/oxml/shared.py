@@ -19,6 +19,57 @@ _RUN_CONTAINERS = tuple(qn(tag) for tag in (
     'w:sdt', 'w:sdtContent', 'w:smartTag', 'w:ins', 'w:moveTo'))
 
 
+def allow_edit(force, obstacles, reason, remove_obstacles):
+    """
+    Decide about an edit that Word would undo or that would break an element.
+    Without *obstacles* there is nothing to do. Otherwise raise |ValueError|
+    with the *reason*, or call *remove_obstacles* if *force* is true, which
+    makes the edit possible but loses what the obstacles did. Each method that
+    takes *force* leaves the decision to this function.
+    """
+    if not obstacles:
+        return
+    if not force:
+        raise ValueError(reason)
+    remove_obstacles()
+
+
+def linked_controls(element):
+    """
+    Return the content controls around *element* that show data from elsewhere,
+    such as the title of the document. Word shows the data and not the text in
+    the document, so a change to the text would be lost.
+    """
+    return [
+        sdt for sdt in element.iterancestors(qn('w:sdt'))
+        if sdt.xpath('w:sdtPr/*[local-name()="dataBinding"]')]
+
+
+def unlink_controls(controls, force):
+    """
+    Remove the link of each of the content *controls* to its data, so that
+    Word shows the text. Raise |ValueError| instead if not *force*.
+    """
+    def unlink():
+        for sdt in controls:
+            for link in sdt.xpath('w:sdtPr/*[local-name()="dataBinding"]'):
+                link.getparent().remove(link)
+
+    allow_edit(
+        force, controls,
+        'the text is in a content control that shows data from elsewhere: '
+        'use force=True, or unlink_controls() of the document',
+        unlink)
+
+
+def check_not_linked(element):
+    """
+    Raise |ValueError| if *element* is in a content control that shows data
+    from elsewhere. This is for an edit that has no *force*.
+    """
+    unlink_controls(linked_controls(element), force=False)
+
+
 def iter_runs(element, return_hyperlinks=False):
     """
     Generate the ``<w:r>`` elements of a paragraph or of an element in one,

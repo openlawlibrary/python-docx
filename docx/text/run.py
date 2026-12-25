@@ -10,6 +10,7 @@ import copy
 from ..enum.style import WD_STYLE_TYPE
 from ..enum.text import WD_BREAK
 from .font import Font
+from ..oxml.shared import check_not_linked
 from ..shape import InlineShape
 from ..shared import Parented
 from docx.bookmark import BookmarkParent
@@ -42,6 +43,7 @@ class Run(Parented, BookmarkParent):
             WD_BREAK.LINE_CLEAR_RIGHT: ('textWrapping', 'right'),
             WD_BREAK.LINE_CLEAR_ALL:   ('textWrapping', 'all'),
         }[break_type]
+        check_not_linked(self._r)
         br = self._r.add_br()
         if type_ is not None:
             br.type = type_
@@ -70,6 +72,7 @@ class Run(Parented, BookmarkParent):
         Add a ``<w:tab/>`` element at the end of the run, which Word
         interprets as a tab character.
         """
+        check_not_linked(self._r)
         self._r._add_tab()
 
     def add_text(self, text):
@@ -79,6 +82,7 @@ class Run(Parented, BookmarkParent):
         the possibly more friendly approach of assigning text to the
         :attr:`Run.text` property.
         """
+        check_not_linked(self._r)
         t = self._r.add_t(text)
         return _Text(t)
 
@@ -87,6 +91,7 @@ class Run(Parented, BookmarkParent):
         Add a ``<w:sym char font>`` element at the end of the run, which Word
         interptets as a symbol element for that specific font.
         """
+        check_not_linked(self._r)
         self._r.add_symbol(char, font)
 
     def split(self, pos):
@@ -138,6 +143,7 @@ class Run(Parented, BookmarkParent):
         Return reference to this run after removing all its content. All run
         formatting is preserved.
         """
+        check_not_linked(self._r)
         self._r.clear_content()
         return self
 
@@ -209,9 +215,12 @@ class Run(Parented, BookmarkParent):
 
         Assigning text to this property has the reverse effect, translating
         each ``\\t`` character to a ``<w:tab/>`` element, each ``\\n`` to a
-        ``<w:br/>`` and each ``\\r`` to a ``<w:cr/>`` element. Any existing run content
-        is replaced, except that content that is not text, such as a picture
-        or a note reference, keeps its place. Run formatting is preserved.
+        ``<w:br/>`` and each ``\\r`` to a ``<w:cr/>`` element. Any existing run
+        content is replaced, except that content that is not text, such as a
+        picture or a note reference, keeps its place. Run formatting is
+        preserved. Raises |ValueError| when the run is in a content control
+        that shows data from elsewhere, because Word would not show the new
+        text. ``Paragraph.replace_text`` can change it with *force*.
         """
         return self._r.text
 

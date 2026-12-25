@@ -12,6 +12,7 @@ from os.path import commonprefix
 
 from .. import OxmlElement
 from ..ns import qn
+from ..shared import check_not_linked
 from ..simpletypes import ST_BrClear, ST_BrType, ST_FldCharType
 from ..xmlchemy import (
     BaseOxmlElement, OptionalAttribute, ZeroOrMore, ZeroOrOne, RequiredAttribute,
@@ -323,6 +324,9 @@ class CT_R(BaseOxmlElement):
         text = ''.join(text)  # callers may give several strings
         contents = list(self.iter_text())
         old = ''.join(old_text for _, old_text in contents)
+        if text == old:
+            return
+        check_not_linked(self)
         if not old:
             self.insert_text(0, text)
             return

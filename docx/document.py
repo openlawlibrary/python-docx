@@ -9,6 +9,8 @@ from docx.bookmark import Bookmarks
 from .enum.section import WD_SECTION
 from .enum.text import WD_BREAK
 from .oxml.notes import note_reference_marks
+from .oxml.ns import qn
+from .oxml.shared import unlink_controls
 from .section import Section, Sections
 from .shared import ElementProxy, Emu, lazyproperty
 
@@ -260,6 +262,18 @@ class Document(ElementProxy):
         ``<w:ins>`` or ``<w:del>`` will also not appear in the list.
         """
         return self._body.tables
+
+    def unlink_controls(self):
+        """
+        Make each content control show the text in it, and not data from
+        elsewhere, such as the title of the document. That is what *force* of
+        an edit does for one control. Call it before edits of a document that
+        will not be saved, or that should not follow the data any more.
+        """
+        for part in self._part.package.iter_parts():
+            element = getattr(part, 'element', None)
+            if element is not None:
+                unlink_controls(element.iter(qn('w:sdt')), force=True)
 
     @property
     def _block_width(self):

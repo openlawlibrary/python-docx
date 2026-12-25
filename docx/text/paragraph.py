@@ -19,6 +19,8 @@ from .run import Run
 from .hyperlink import Hyperlink
 from ..shared import Parented, Length, find_containing_document, lazyproperty, Inches, Pt
 from ..oxml.ns import nsmap, qn
+from ..oxml.shared import (
+    allow_edit, check_not_linked, linked_controls, unlink_controls)
 from ..oxml.text.hyperlink import CT_Hyperlink
 from docx.bookmark import BookmarkParent
 from docx.parts.image import ImagePart
@@ -127,6 +129,7 @@ class Paragraph(Parented, BookmarkParent):
         of a bookmark. It is a URL if it has one of the characters ``: / \\ ? #``,
         which Word does not allow in the name of a bookmark.
         """
+        check_not_linked(self._p)
         if any(char in reference for char in ':/\\?#'):
             # Store the URL as a relationship of the part that holds this
             # paragraph, e.g. the footnotes part for a footnote.
@@ -143,6 +146,8 @@ class Paragraph(Parented, BookmarkParent):
         return (``\\r``) characters, each of which is converted to a line
         break.
         """
+        if text:
+            check_not_linked(self._p)
         r = self._p.add_r()
         run = Run(r, self)
         if text:
@@ -168,6 +173,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         # TODO: Add support for SdtType and locked property
         from docx.sdt import SdtBase
+        check_not_linked(self._p)
 
         def apply_run_formatting(rPr, style='Normal', bold=False, italic=False, underline=False):
             if style != 'Normal':
@@ -241,6 +247,7 @@ class Paragraph(Parented, BookmarkParent):
         Return this same paragraph after removing all its content.
         Paragraph-level formatting, such as style, is preserved.
         """
+        check_not_linked(self._p)
         self._p.clear_content()
         return self
 
@@ -250,8 +257,11 @@ class Paragraph(Parented, BookmarkParent):
         In paragraph text remove "new line" (tag: ``<br>``) and replace it with a space.
         Page and column breaks stay.
         """
-        for r in self.runs:
-            r._r.remove_br_tag_childrens()
+        for run in self.runs:
+            if '\n' in run.text or '\r' in run.text:
+                check_not_linked(run._r)
+        for run in self.runs:
+            run._r.remove_br_tag_childrens()
 
     @property
     def runs_and_hyperlinks(self):
@@ -294,6 +304,8 @@ class Paragraph(Parented, BookmarkParent):
         text in a single run. If *style* is provided, that style is assigned
         to the new paragraph.
         """
+        if text:
+            check_not_linked(self._p)
         paragraph = self._insert_paragraph_before()
         if text:
             paragraph.add_run(text)
@@ -314,6 +326,8 @@ class Paragraph(Parented, BookmarkParent):
         or an unknown symbol. With *force*, all the fields or the unknown
         symbols of the paragraph become plain text instead, but a field that
         goes on in another paragraph stays a field, across the new ones too.
+        A content control that shows data from elsewhere cannot be cut either:
+        see ``replace_text``.
 
         Returns: new splitted paragraphs.
 
@@ -336,23 +350,25 @@ class Paragraph(Parented, BookmarkParent):
 
     def _check_can_split_at(self, positions, force):
         """
-        Raise |ValueError| if one of the *positions* is inside a field or a
-        symbol, or turn them into plain text if *force* is true.
+        Raise |ValueError| if one of the *positions* is inside a field, a
+        symbol or a content control that shows data from elsewhere. If *force*
+        is true, turn fields and symbols into plain text, and unlink the
+        control from its data.
         """
-        if force and not self._p.positions_in_symbols.isdisjoint(positions):
-            self._p.flatten_symbols()
-        try:
-            for position in positions:
-                self._p.run_to_split(position)
-        except ValueError:
-            if not force:
-                raise
-            self._p.flatten_fields()
+        self._p.allow_edit_at(positions, force)
+        in_field = [
+            position for position in positions
+            if self._p.run_to_split(position)[2]]
+        allow_edit(
+            force, in_field, 'the split is inside a field, at %s' % in_field,
+            self._p.flatten_fields)
+        for position in positions:
+            unlink_controls(self._p.linked_controls_cut_at(position), force)
 
     def _split_at(self, position):
         # only a field that goes on in another paragraph can be there now, and
         # it can cross one more
-        r, offset = self._p.run_to_split(position, in_field=True)
+        r, offset, _ = self._p.run_to_split(position)
         new_r = r.split(offset)
         r.addnext(new_r)
         if r.is_empty:
@@ -363,6 +379,7 @@ class Paragraph(Parented, BookmarkParent):
 
     def remove(self):
         """Removes this paragraph from its container."""
+        check_not_linked(self._p)
         self._p.getparent().remove(self._p)
         self._forget_list_items()
 
@@ -378,20 +395,20 @@ class Paragraph(Parented, BookmarkParent):
             # a part with no numbering has no count to forget
             pass
 
-    def remove_text(self, start=0, end=-1):
+    def remove_text(self, start=0, end=-1, force=False):
         """
         Removes part of ``run_text`` retaining runs and styling. The positions
         do not count the list number, which is no part of the runs. Raises
         |ValueError| when there is no such text, or when a position is inside
-        a symbol.
+        a symbol, which becomes plain text with *force*. See ``replace_text``
+        for content controls.
         """
         length = len(self.run_text)
         end = length if end == -1 else end
         self._check_position(start, 0, length - 1)
         self._check_position(end, start + 1, length)
-        for position in {start, end} & self._p.positions_in_symbols:
-            raise ValueError('position %d is inside a symbol' % position)
-        self._p.replace_ranges([(start, end, '')])
+        self._p.allow_edit_at((start, end), force)
+        self._p.replace_ranges([(start, end, '')], force)
         return self
 
     @property
@@ -595,20 +612,28 @@ class Paragraph(Parented, BookmarkParent):
         self.clear()
         self.add_run(text)
 
-    def replace_char(self, oldch, newch):
+    def replace_char(self, oldch, newch, force=False):
         """
-        Replaces all occurences of oldch character with newch.
+        Replaces all occurences of oldch character with newch. See
+        ``replace_text`` for *force*.
         """
-        return self.replace_chars((oldch, newch))
+        return self.replace_chars((oldch, newch), force=force)
 
-    def replace_chars(self, *replacement_pairs):
+    def replace_chars(self, *replacement_pairs, force=False):
         """
         *replacement_pairs is tuples of (oldch, newch)
 
         Replaces all occurances of each replacement pair's oldch with the newch.
+        See ``replace_text`` for *force*.
         """
         for oldch, _ in replacement_pairs:
             _check_old_text(oldch)
+        if len(replacement_pairs) > 1 and self._p.has_linked_controls:
+            # an error for a later pair must not leave a part of the changes
+            for run in self.runs:
+                if any(old in run.text and old != new
+                       for old, new in replacement_pairs):
+                    unlink_controls(linked_controls(run._r), force)
         for oldch, newch in replacement_pairs:
             if oldch not in self.run_text:
                 continue
@@ -619,7 +644,7 @@ class Paragraph(Parented, BookmarkParent):
                 ranges.extend(_ranges_of(oldch, newch, text, runstart))
                 runstart += len(text)
             if ranges:
-                self._p.replace_ranges(ranges)
+                self._p.replace_ranges(ranges, force)
         return self
 
     def insert_text(self, position, new_text, force=False):
@@ -629,27 +654,27 @@ class Paragraph(Parented, BookmarkParent):
         outside it. Raises |ValueError| when the position is inside a field,
         because the next update of the field would remove the text. With
         *force*, all the fields of the paragraph become plain text instead,
-        but the text goes into a field that goes on in another paragraph.
+        but the text goes into a field that goes on in another paragraph. The
+        same goes for a position inside an unknown symbol. See
+        ``replace_text`` for content controls: text right after one counts as
+        text in it.
         """
         if not new_text:
             return self
         self._check_position(position, 0, len(self.run_text))
-        if position in self._p.positions_in_symbols:
-            if not force:
-                raise ValueError('position %d is inside a symbol' % position)
-            self._p.flatten_symbols()
-        target = self._p.run_to_insert(position) or (
-            self.add_run()._r, 0, False)
-        if target[2]:
-            if not force:
-                raise ValueError('position %d is inside a field' % position)
-            self._p.flatten_fields()
-            target = self._p.run_to_insert(position)
-        r, offset, _ = target
+        self._p.allow_edit_at((position,), force)
+        target = self._p.run_to_insert(position)
+        allow_edit(
+            force, target and target[2],
+            'position %d is inside a field' % position, self._p.flatten_fields)
+        target = self._p.run_to_insert(position)
+        unlink_controls(
+            linked_controls(target[0] if target else self._p), force)
+        r, offset, _ = target or (self.add_run()._r, 0, False)
         r.insert_text(offset, new_text)
         return self
 
-    def replace_text(self, old_text, new_text):
+    def replace_text(self, old_text, new_text, force=False):
         """
         Replace all occurences of old_text in ``run_text`` with new_text. Keep
         runs formatting. The list number is not searched.
@@ -657,47 +682,61 @@ class Paragraph(Parented, BookmarkParent):
         change. New text of another length goes to the run where the first of
         them is. It goes into a field if all the replaced text beside it is
         in the field.
+
+        Raises |ValueError| when the text of a content control changes that
+        shows data from elsewhere, such as the title of the document. Word
+        shows the data and not the text, so the change would be lost. With
+        *force*, the control loses its link to the data instead.
         """
         if not new_text:
             raise ValueError('there is no new text')
         _check_old_text(old_text)
         ranges = _ranges_of(old_text, new_text, self.run_text)
         if ranges:
-            self._p.replace_ranges(ranges)
+            self._p.replace_ranges(ranges, force)
         return self
 
-    def lstrip(self, chars=None):
+    def lstrip(self, chars=None, force=False):
         """
-        Left strip paragraph text.
+        Left strip paragraph text. See ``replace_text`` for *force*.
         """
-        text = self.run_text
-        self._strip(0, len(text) - len(text.lstrip(chars)))
-        return self
+        return self._strip(chars, force, right=False)
 
-    def rstrip(self, chars=None):
+    def rstrip(self, chars=None, force=False):
         """
-        Right strip paragraph text.
+        Right strip paragraph text. See ``replace_text`` for *force*.
         """
-        text = self.run_text
-        self._strip(len(text.rstrip(chars)), len(text), last_first=True)
-        return self
+        return self._strip(chars, force, left=False)
 
-    def _strip(self, start, end, last_first=False):
-        """
-        Remove the text from *start* to *end*, and the empty runs at the edge.
-        """
-        if start < end:
-            self._p.replace_ranges([(start, end, '')])
-        runs = self.runs[::-1] if last_first else self.runs
-        for run in list(takewhile(lambda run: not run.text, runs)):
-            self._p.remove_if_empty(run._r)
-
-    def strip(self, chars=None):
+    def strip(self, chars=None, force=False):
         """
         Strips paragraph text. A field that shows only blanks goes too, such
-        as an empty text field of a form.
+        as an empty text field of a form. See ``replace_text`` for *force*.
         """
-        return self.lstrip(chars).rstrip(chars)
+        return self._strip(chars, force)
+
+    def _strip(self, chars, force, left=True, right=True):
+        text = self.run_text
+        length = len(text)
+        start = length - len(text.lstrip(chars)) if left else 0
+        end = max(start, len(text.rstrip(chars)) if right else length)
+        ranges = [
+            (first, last, '') for first, last in ((0, start), (end, length))
+            if first < last]
+        if ranges:
+            self._p.replace_ranges(ranges, force)
+        if left:
+            self._remove_empty_runs(self.runs)
+        if right:
+            self._remove_empty_runs(self.runs[::-1])
+        return self
+
+    def _remove_empty_runs(self, runs):
+        """
+        Remove the runs that show nothing before the first one with text.
+        """
+        for run in list(takewhile(lambda run: not run.text, runs)):
+            self._p.remove_if_empty(run._r)
 
     @property
     def sdts(self):

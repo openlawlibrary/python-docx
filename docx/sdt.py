@@ -2,6 +2,7 @@
 |SdtBase| and closely related objects.
 """
 
+from .oxml.shared import check_not_linked
 from .shared import ElementProxy
 
 from enum import Enum, auto
@@ -103,6 +104,7 @@ class _SdtContentBase(BlockItemContainer):
         """
         Removes all content including placeholder text.
         """
+        check_not_linked(self._element)
         for r in self._element.iter_runs():
             r.clear_content()
 

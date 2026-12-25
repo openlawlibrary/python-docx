@@ -5,10 +5,12 @@ Custom element classes related to paragraphs (CT_P).
 """
 from bisect import bisect_left, bisect_right
 from copy import deepcopy
+from itertools import takewhile
 
 from .run import changed_characters, shows_nothing
 from ..ns import qn
-from ..shared import DELETED, iter_runs
+from ..shared import (
+    DELETED, allow_edit, iter_runs, linked_controls, unlink_controls)
 from ..xmlchemy import (
     BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
 )
@@ -314,14 +316,16 @@ class CT_P(BaseOxmlElement):
         """
         return list(iter_runs(self))
 
-    def replace_ranges(self, ranges):
+    def replace_ranges(self, ranges, force=False):
         """
         Replace the text of each ``(start, end, new_text)`` in *ranges*, which
         are in order and do not overlap. Every edit that replaces or removes
         text of the paragraph is done here. Only the characters that differ
         change, so the formatting, the pictures and the fields around them
         stay. A run, a wrapper or a field goes with the last of its text. A
-        range with only a part of the text of a symbol is left out.
+        range with only a part of the text of a symbol is left out. Raise
+        |ValueError| if the text of a content control that shows data from
+        elsewhere changes, or remove that link if *force* is true.
         """
         contents = [(r, list(r.iter_text())) for r in self.all_runs]
         in_symbols = self.positions_in_symbols
@@ -334,6 +338,7 @@ class CT_P(BaseOxmlElement):
         shown = self.shown_fields()
         positions = sorted(changes)
         starts = [start for start, _, _ in ranges]
+        changed = []
         touched = []
         end = 0
         for r, content in contents:
@@ -347,8 +352,12 @@ class CT_P(BaseOxmlElement):
                 continue
             first = bisect_left(positions, start)
             if first < len(positions) and positions[first] < end:
-                r.replace_characters(content, changes, start)
+                changed.append((r, content, start))
                 touched.append(r)
+        for r, _, _ in changed:
+            unlink_controls(linked_controls(r), force)
+        for r, content, start in changed:
+            r.replace_characters(content, changes, start)
         self.remove_emptied_fields(shown, touched)
         for r in touched:
             self.remove_if_empty(r)
@@ -398,6 +407,17 @@ class CT_P(BaseOxmlElement):
                     positions.update(range(start + 1, end))
         return positions
 
+    def allow_edit_at(self, positions, force):
+        """
+        Raise |ValueError| if one of the *positions* is inside a symbol whose
+        character is not known, or replace those symbols with their text if
+        *force* is true.
+        """
+        inside = sorted(self.positions_in_symbols.intersection(positions))
+        allow_edit(
+            force, inside, 'the edit is inside a symbol, at %s' % inside,
+            self.flatten_symbols)
+
     def flatten_symbols(self):
         """
         Replace each symbol whose character is not known with its text.
@@ -409,15 +429,12 @@ class CT_P(BaseOxmlElement):
         for r, child, text in unknown:
             r.replace_child(child, text)
 
-    def run_to_split(self, position, in_field=False):
+    def run_to_split(self, position):
         """
-        Return ``(run, offset)`` for a split at *position* in the text. Content
-        without text stays with the text before it, and a field with its
-        result. Raise |ValueError| if *position* is inside a symbol, or inside
-        a field and not *in_field*.
+        Return ``(run, offset, is_in_field)`` for a split at *position* in the
+        text. Content without text stays with the text before it, and a field
+        with its result.
         """
-        if position in self.positions_in_symbols:
-            raise ValueError('position %d is inside a symbol' % position)
         states = self.field_states
         depth = end = 0
         for r in self.all_runs:
@@ -427,12 +444,31 @@ class CT_P(BaseOxmlElement):
                 depth_after = _depth(states, child)
                 starts_field = not depth and depth_after
                 if end > position or end == position and starts_field:
-                    if depth and not in_field:
-                        raise ValueError(
-                            'position %d is inside a field' % position)
-                    return r, position - start
+                    return r, position - start, depth > 0
                 depth = depth_after
         raise ValueError('no text after position %d' % position)
+
+    @property
+    def has_linked_controls(self):
+        """
+        True if a content control in or around this paragraph shows data from
+        elsewhere.
+        """
+        return bool(self.xpath(
+            '(.//w:sdt | ancestor::w:sdt)'
+            '/w:sdtPr/*[local-name()="dataBinding"]'))
+
+    def linked_controls_cut_at(self, position):
+        """
+        The content controls that show data from elsewhere and that a split at
+        *position* in the text would cut.
+        """
+        r, offset, _ = self.run_to_split(position)
+        return [
+            sdt for sdt in linked_controls(r)
+            if offset or sdt not in self.iterdescendants() or any(
+                run.text for run in takewhile(
+                    lambda run: run is not r, iter_runs(sdt)))]
 
     def split_before(self, r):
         """
@@ -455,6 +491,7 @@ class CT_P(BaseOxmlElement):
                 break
         parent = first.getparent()
         moved = [first] + list(first.itersiblings())
+        unlink_controls(linked_controls(first), force=True)
         while True:
             second = _second_part_of(parent)
             second.extend(moved)
@@ -553,8 +590,7 @@ class CT_P(BaseOxmlElement):
 def _second_part_of(element):
     """
     Return a new element with the attributes and the properties of *element*,
-    without what no two elements can share: an id, and the link of a content
-    control to the data that it shows.
+    without the ids that no two elements can share.
     """
     second = element.makeelement(element.tag, {
         name: value for name, value in element.attrib.items()
@@ -562,9 +598,8 @@ def _second_part_of(element):
     for child in element:
         if child.tag in _PROPERTIES:
             second.append(deepcopy(child))
-    for tag in ('w:id', 'w:dataBinding'):
-        for child in second.findall('%s/%s' % (qn('w:sdtPr'), qn(tag))):
-            child.getparent().remove(child)
+    for id_ in second.findall('%s/%s' % (qn('w:sdtPr'), qn('w:id'))):
+        id_.getparent().remove(id_)
     return second
 
 
