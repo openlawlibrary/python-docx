@@ -228,6 +228,13 @@ class DescribeListLabel(object):
         styles['Other'].base_style = styles['Base']
         assert _labels(document) == ['1.\t', '2.\t']
 
+    @pytest.mark.parametrize('numFmt', ['lowerLetter', 'upperLetter'])
+    def it_shows_a_number_beyond_the_largest_of_word_in_decimal(self, numFmt):
+        # a label of 77 million letters needs too much memory
+        document = _document_with_list(
+            ['%s %%1.' % numFmt], [0], starts=[2000000000])
+        assert _labels(document) == ['2000000000.\t']
+
     @_fails('an item without a definition has no label')
     def it_is_a_decimal_number_if_the_list_is_not_defined(self):
         # Word shows this, and adds such a list when it saves the document:

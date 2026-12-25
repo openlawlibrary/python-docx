@@ -22,15 +22,23 @@ from docx.oxml import parse_xml
 from lxml import etree
 
 
-def _fails(reason, raises=AssertionError, run=True):
+def _fails(reason, raises=AssertionError):
     """Mark a test that describes the correct result of a known bug."""
-    return pytest.mark.xfail(strict=True, raises=raises, run=run, reason=reason)
+    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
 
 
 _READ_AS_TEXT = _fails('each number but an i4 is read as text')
 
 
 class DescribeCustomProperties(object):
+
+    def it_generates_the_names_of_the_properties(self):
+        properties = Document().custom_properties
+        properties['a'] = 'x'
+        properties['b'] = 2
+        assert list(properties) == ['a', 'b']
+        assert 'a' in properties
+        assert 'x' not in properties
 
     def it_can_read_existing_prop_values(self, prop_get_fixture):
         custom_properties, prop_name, exp_value = prop_get_fixture
@@ -154,7 +162,6 @@ class DescribeCustomProperties(object):
         custom_properties[prop_name] = value
         assert custom_properties._element.xml == exp_xml
 
-    @_fails('a value that is not in it is looked for without end', run=False)
     def it_knows_whether_it_has_a_property(self, custom_properties_default):
         assert 'CustomPropString' in custom_properties_default
         assert 'Unknown' not in custom_properties_default

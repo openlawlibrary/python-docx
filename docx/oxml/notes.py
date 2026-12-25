@@ -41,7 +41,8 @@ def format_note_number(number, number_format):
     here gives a decimal number.
     """
     if number_format == 'chicago':
-        return CHICAGO_SYMBOLS[(number - 1) % 4] * ((number - 1) // 4 + 1)
+        return _format_value(
+            lambda n: CHICAGO_SYMBOLS[(n - 1) % 4] * ((n - 1) // 4 + 1), number)
     formatter = CT_Numbering.fmt_map.get(number_format, CT_Numbering.fmt_map['decimal'])
     return _format_value(formatter, number)
 

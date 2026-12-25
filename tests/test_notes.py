@@ -645,6 +645,18 @@ class DescribeNoteProperties(object):
         assert added.id == 2
         assert getattr(paragraph, kind + 's') == [added]
 
+    @pytest.mark.parametrize('number_format', [
+        'chicago', 'lowerLetter', 'upperLetter'])
+    def it_shows_a_number_beyond_the_largest_of_word_in_decimal(
+            self, kind, number_format):
+        document = Document()
+        _add_note(document.add_paragraph('a'), kind)
+        section = document.sections[0]._sectPr
+        setattr(section, kind + '_number_format', number_format)
+        setattr(section, kind + '_numbering_start_value', 2000000000)
+        marks = getattr(document, kind + '_reference_marks')
+        assert list(marks.values()) == ['2000000000']
+
     def it_sets_the_number_format_of_the_section_that_the_paragraph_ends(
             self, kind):
         document = Document()
