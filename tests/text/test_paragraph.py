@@ -32,16 +32,6 @@ from ..unitutil.mock import (
 )
 
 
-def _fails(reason, raises=AssertionError):
-    """Mark a test that describes the correct result of a known bug."""
-    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
-
-
-def _some_fail(reason, run=True):
-    """Mark a test of which some cases, but not all, fail with a known bug."""
-    return pytest.mark.xfail(strict=False, run=run, reason=reason)
-
-
 PAGE_FIELD = (
     'w:p/(w:r/w:t"Page ",w:r/w:fldChar{w:fldCharType=begin},'
     'w:r/w:instrText" PAGE ",'
@@ -53,7 +43,37 @@ PAGE_FIELD = (
 _FORMATTED_MARK = 'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=%s})'
 
 
+_FIELD_MARK = 'w:r/w:fldChar{w:fldCharType=%s}'
+
+
+def _some_fail(reason, run=True):
+    """Mark a test of which some cases, but not all, fail with a known bug."""
+    return pytest.mark.xfail(strict=False, run=run, reason=reason)
+
+
+def _fails(reason, raises=AssertionError):
+    """Mark a test that describes the correct result of a known bug."""
+    return pytest.mark.xfail(strict=True, raises=raises, reason=reason)
+
+
 class DescribeParagraph(object):
+
+    def it_yields_a_hyperlink_without_runs_beside_a_field(self):
+        paragraph = Paragraph(element(
+            'w:p/(%s,%s,w:hyperlink{w:anchor=x})' % (
+                _FIELD_MARK % 'begin', _FIELD_MARK % 'end')), None)
+        (hyperlink,) = paragraph._p.iter_r_and_hyperlinks(True)
+        assert hyperlink.tag == qn('w:hyperlink')
+
+    def it_reads_the_text_again_when_a_loop_over_the_runs_changes_a_field(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:t"a",%s,w:r/w:t"code",%s)' % (
+                _FIELD_MARK % 'begin', _FIELD_MARK % 'end')), None)
+        assert paragraph.run_text == 'a'
+        for _ in paragraph._p.iter_r_and_hyperlinks():
+            for mark in paragraph._p.xpath('.//w:fldChar'):
+                mark.getparent().remove(mark)
+        assert paragraph.run_text == 'acode'
 
     def it_lets_its_document_be_collected_once_nothing_holds_it(self):
         document = _document_with_fields()
@@ -337,7 +357,6 @@ class DescribeParagraph(object):
         (('ab', 'c'),  lambda p: setattr(p.runs[0], 'text', 'abx'),
          ('ab', 'x')),
     ])
-    @_some_fail('an edit rebuilds the run from its text')
     def it_keeps_a_picture_or_a_note_in_place_when_edited(
             self, before, edit, after, kept):
         paragraph = Paragraph(element(_run_with(before, kept)), None)
@@ -352,7 +371,6 @@ class DescribeParagraph(object):
         (('', 'ab'),  ('', 'xyz')),
         (('ab', 'c'), ('xyz', 'c')),
     ])
-    @_fails('an edit rebuilds the run from its text')
     def it_replaces_the_text_next_to_a_picture_or_a_note(
             self, before, after, kept):
         paragraph = Paragraph(element(
@@ -370,9 +388,6 @@ class DescribeParagraph(object):
         ('w:p/(w:r/w:t"-a",w:r/w:t"b",w:r/(w:rPr/w:b,w:t"c-"))', 'abc', 'x',
          'w:p/(w:r/w:t"-x",w:r/(w:rPr/w:b,w:t"-"))'),
     ])
-    @_some_fail(
-        'an edit rebuilds the run from its text, and can go on forever',
-        run=False)
     def it_replaces_each_occurrence_in_the_run_where_it_starts(
             self, before, old, new, after):
         paragraph = Paragraph(element(before), None)
@@ -398,16 +413,14 @@ class DescribeParagraph(object):
         (lambda p: setattr(p.runs[0], 'text', p.runs[0].text + 'x'),
          '-ab', 'c-x'),
     ])
-    @_fails('an edit rebuilds the run from its text')
     def it_changes_only_text_when_edited(self, edit, before, after, kept):
         paragraph = Paragraph(element(_run_with(('-ab', 'c-'), kept)), None)
         edit(paragraph)
         assert paragraph._p.xml == xml(_run_with((before, after), kept))
 
     @pytest.mark.parametrize('kept', [
-        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference',
+        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference{w:id=2}',
     ])
-    @_some_fail('an edit rebuilds the run from its text')
     def it_strips_the_text_beyond_a_run_without_text(self, kept):
         paragraph = Paragraph(element(
             'w:p/(w:r/%s,w:r/w:t" a ",w:r/%s,w:r/w:t" ")' % (kept, kept)), None)
@@ -415,7 +428,6 @@ class DescribeParagraph(object):
         assert paragraph._p.xml == xml(
             'w:p/(w:r/%s,w:r/w:t"a",w:r/%s)' % (kept, kept))
 
-    @_fails('an edit rebuilds the run from its text')
     def it_keeps_the_picture_of_a_run_whose_text_is_removed(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:r/(w:t"cd",w:drawing),w:r/w:drawing,'
@@ -425,7 +437,7 @@ class DescribeParagraph(object):
             'w:p/(w:r/w:t"a",w:r/w:drawing,w:r/w:drawing,w:r/w:t"f")')
 
     @pytest.mark.parametrize('kept', [
-        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference',
+        'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference{w:id=2}',
     ])
     @pytest.mark.parametrize('before, first, second', [
         (('', 'abc'),  ('', 'a'), 'bc'),
@@ -433,7 +445,6 @@ class DescribeParagraph(object):
         (('aab', 'c'), 'a',       ('ab', 'c')),
         (('abc', ''),  'a',       ('bc', '')),
     ])
-    @_fails('an edit rebuilds the run from its text')
     def it_splits_with_a_picture_or_a_note_in_one_part_only(
             self, before, first, second, kept):
         body = element('w:body/%s' % _run_with(before, kept))
@@ -628,7 +639,6 @@ class DescribeParagraph(object):
         paras = Paragraph(body[0], None).split(6, force=True)
         assert [_with_fields(para) for para in paras] == ['Page 1', '0 of']
 
-    @_fails('an edit turns the fields into plain text', TypeError)
     def it_can_be_forced_to_insert_inside_a_field(self):
         paragraph = Paragraph(_p_with_fields('Page {PAGE|10} of'), None)
         paragraph.insert_text(6, 'x', force=True)
@@ -638,7 +648,7 @@ class DescribeParagraph(object):
         lambda p: p.split(5, force=True)[1],
         lambda p: p.insert_text(5, 'x', force=True),
     ])
-    @_fails('an edit turns the fields into plain text', TypeError)
+    @_fails('an edit turns the fields into plain text', (AssertionError, TypeError))
     def it_keeps_its_fields_when_force_is_not_needed(self, edit):
         body = element('w:body')
         body.append(_p_with_fields('Page {PAGE|10} of'))

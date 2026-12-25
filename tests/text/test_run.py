@@ -9,7 +9,10 @@ from docx.enum.text import WD_BREAK, WD_UNDERLINE
 from docx.parts.document import DocumentPart
 from docx.shape import InlineShape
 from docx.text.font import Font
+from docx.text.paragraph import Paragraph
 from docx.text.run import Run
+
+import time
 
 import pytest
 
@@ -17,12 +20,117 @@ from ..unitutil.cxml import element, xml
 from ..unitutil.mock import class_mock, instance_mock, property_mock
 
 
-def _some_fail(reason, run=True):
-    """Mark a test of which some cases, but not all, fail with a known bug."""
-    return pytest.mark.xfail(strict=False, run=run, reason=reason)
-
-
 class DescribeRun(object):
+
+    @pytest.mark.parametrize('position, expected', [
+        (0, [None, 'abcd']), (1, ['a', 'bcd']), (3, ['abc', 'd']),
+        (4, ['abcd', None]), (9, ['abcd', None]),
+    ])
+    def it_splits_into_two_runs_with_the_same_formatting(self, position, expected):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/(w:rPr/w:b,w:t"abcd"),w:r/w:t"e")'), None)
+        parts = paragraph.runs[0].split(position)
+        assert [part and part.text for part in parts] == expected
+        assert [run.text for run in paragraph.runs] == [
+            text for text in expected if text] + ['e']
+        assert [run.bold for run in paragraph.runs][:-1] == [
+            True for text in expected if text]
+
+    def it_raises_on_a_split_inside_an_unknown_symbol(self):
+        cxml = 'w:p/w:r/(w:t"a",w:sym{w:font=Symbol,w:char=F0B7},w:t"b")'
+        paragraph = Paragraph(element(cxml), None)
+        with pytest.raises(ValueError):
+            paragraph.runs[0].split(3)
+        assert paragraph._p.xml == xml(cxml)
+
+    def it_shows_the_text_set_after_a_run_with_a_whole_field_was_emptied(self):
+        p = element(
+            'w:p/w:r/(w:fldChar{w:fldCharType=begin},w:instrText"X",'
+            'w:fldChar{w:fldCharType=separate},w:t"12",'
+            'w:fldChar{w:fldCharType=end})')
+        run = Run(p[0], None)
+        run.text = ''
+        run.text = 'x'
+        assert Paragraph(p, None).run_text == 'x'
+
+    def it_raises_on_a_split_at_a_negative_position(self):
+        with pytest.raises(ValueError):
+            Run(element('w:r/w:t"ab"'), None).split(-1)
+
+    def it_shows_the_text_set_on_a_run_where_a_field_starts(self):
+        p = element(
+            'w:p/(w:r/(w:footnoteReference{w:id=2},'
+            'w:fldChar{w:fldCharType=begin},w:instrText"X"),'
+            'w:r/(w:fldChar{w:fldCharType=separate},w:t"12",'
+            'w:fldChar{w:fldCharType=end}))')
+        Run(p[0], None).text = 'Q'
+        assert Paragraph(p, None).run_text == 'Q12'
+
+    def it_shows_the_text_set_on_a_run_where_a_nested_field_starts(self):
+        marks = {type_: 'w:fldChar{w:fldCharType=%s}' % type_
+                 for type_ in ('begin', 'separate', 'end')}
+        p = element(
+            'w:p/(w:r/(%(begin)s,w:instrText"X"),'
+            'w:r/(%(separate)s,w:footnoteReference{w:id=2},%(begin)s),'
+            'w:r/(w:instrText"Y",%(separate)s,w:t"12",%(end)s),'
+            'w:r/%(end)s)' % marks)
+        Run(p[1], None).text = 'Q'
+        assert Paragraph(p, None).run_text == 'Q12'
+
+    def it_keeps_an_element_when_text_is_set_on_both_sides_of_it(self):
+        run = Run(element('w:r/w:tab{w:x=1}'), None)
+        run.text = 'a\tb'
+        assert run._r.xml == xml('w:r/(w:t"a",w:tab{w:x=1},w:t"b")')
+
+    def it_knows_the_text_of_a_deleted_run_beside_a_field(self):
+        p = element(
+            'w:p/(w:r/w:fldChar{w:fldCharType=begin},'
+            'w:r/w:fldChar{w:fldCharType=end},'
+            'w:del{w:id=1,w:author=x}/w:r/w:t"ab")')
+        run = Run(p.xpath('w:del/w:r')[0], None)
+        assert run.text == 'ab'
+        run.text = 'c'
+        assert run.text == 'c'
+
+    def it_removes_a_field_in_it_that_its_new_text_does_not_have(self):
+        p = element(
+            'w:p/w:r/(w:fldChar{w:fldCharType=begin},w:instrText"X",'
+            'w:fldChar{w:fldCharType=separate},w:t"12",'
+            'w:fldChar{w:fldCharType=end},w:t"ab")')
+        Run(p[0], None).text = 'ab'
+        assert p.xml == xml('w:p/w:r/w:t"ab"')
+
+    def it_keeps_the_equal_end_of_a_text_with_tabs(self):
+        run = Run(element(
+            'w:r/(w:tab,w:t"a",w:tab,w:tab{w:x=1},w:t"a")'), None)
+        run.text = 'a\ta'
+        assert run._r.xml == xml('w:r/(w:t"a",w:tab{w:x=1},w:t"a")')
+
+    def it_keeps_the_first_of_two_breaks_that_become_one(self):
+        run = Run(element('w:r/(w:br{w:type=page},w:br)'), None)
+        run.text = '\n'
+        assert run._r.xml == xml('w:r/w:br{w:type=page}')
+
+    def it_changes_the_texts_between_many_breaks_in_reasonable_time(self):
+        run = Run(element('w:r/(%s)' % ','.join(
+            ['w:t"ab"', 'w:br{w:type=page}'] * 1000)), None)
+        start = time.time()
+        run.text = run.text.replace('b', 'Q')
+        # finding the changes without the breaks took half a minute
+        assert time.time() - start < 5
+        assert run.text == 'aQ\n' * 1000
+        assert len(run._r.xpath('w:br[@w:type="page"]')) == 1000
+
+    def it_compares_a_long_text_with_a_tab_in_reasonable_time(self):
+        run = Run(element('w:r/(w:t"ab",w:tab{w:x=1},w:t"cd")'), None)
+        text = '[ab] ' * 3000 + '\t' + '[cd] ' * 3000
+        run.text = text
+        start = time.time()
+        run.text = text.replace('[', '').replace(']', '')
+        # comparing each character took minutes
+        assert time.time() - start < 5
+        assert run.text == 'ab ' * 3000 + '\t' + 'cd ' * 3000
+        assert len(run._r.xpath('w:tab[@w:x]')) == 1
 
     def it_knows_its_bool_prop_states(self, bool_prop_get_fixture):
         run, prop_name, expected_state = bool_prop_get_fixture
@@ -100,7 +208,6 @@ class DescribeRun(object):
         InlineShape_.assert_called_once_with(inline)
         assert picture is picture_
 
-    @_some_fail('an edit rebuilds the run from its text')
     def it_can_remove_its_content_but_keep_formatting(self, clear_fixture):
         run, expected_xml = clear_fixture
         _run = run.clear()
@@ -120,7 +227,6 @@ class DescribeRun(object):
         texts = [Run(r, None).text for r in p.xpath('./w:r')]
         assert texts == ['', '', '', 'result', '']
 
-    @_some_fail('an edit rebuilds the run from its text')
     def it_can_replace_the_text_it_contains(self, text_set_fixture):
         run, text, expected_xml = text_set_fixture
         run.text = text
