@@ -383,12 +383,6 @@ class DescribeParagraph(object):
         (('ab', 'c'),  lambda p: setattr(p.runs[0], 'text', 'abx'),
          ('ab', 'x')),
     ])
-    @pytest.mark.fails_for(
-        but_not=[
-            'before1-<lambda>-after1-w:endnoteReference{w:id=2}',
-            'before1-<lambda>-after1-w:footnoteReference{w:id=2}',
-        ],
-        raises=AssertionError, reason='an edit rebuilds the run from its text')
     def it_keeps_a_picture_or_a_note_in_place_when_edited(
             self, before, edit, after, kept):
         paragraph = Paragraph(element(_run_with(before, kept)), None)
@@ -403,8 +397,6 @@ class DescribeParagraph(object):
         (('', 'ab'),  ('', 'xyz')),
         (('ab', 'c'), ('xyz', 'c')),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit rebuilds the run from its text')
     def it_replaces_the_text_next_to_a_picture_or_a_note(
             self, before, after, kept):
         paragraph = Paragraph(element(
@@ -422,14 +414,6 @@ class DescribeParagraph(object):
         ('w:p/(w:r/w:t"-a",w:r/w:t"b",w:r/(w:rPr/w:b,w:t"c-"))', 'abc', 'x',
          'w:p/(w:r/w:t"-x",w:r/(w:rPr/w:b,w:t"-"))'),
     ])
-    @pytest.mark.fails_for(
-        but_not=[
-            'w:p/(w:r/w:t"-a",w:r/w:t"b",w:r/(w:rPr/w:b,w:t"c-"))-abc-x-w:p/(w:r/w:t"-'
-            'x",w:r/(w:rPr/w:b,w:t"-"))',
-        ],
-        raises=(AssertionError, pytest.fail.Exception),
-        reason='an edit rebuilds the run from its text, and can go on forever',
-        run=False)
     def it_replaces_each_occurrence_in_the_run_where_it_starts(
             self, before, old, new, after):
         paragraph = Paragraph(element(before), None)
@@ -455,8 +439,6 @@ class DescribeParagraph(object):
         (lambda p: setattr(p.runs[0], 'text', p.runs[0].text + 'x'),
          '-ab', 'c-x'),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit rebuilds the run from its text')
     def it_changes_only_text_when_edited(self, edit, before, after, kept):
         paragraph = Paragraph(element(_run_with(('-ab', 'c-'), kept)), None)
         edit(paragraph)
@@ -465,9 +447,6 @@ class DescribeParagraph(object):
     @pytest.mark.parametrize('kept', [
         'w:drawing', 'w:footnoteReference{w:id=2}', 'w:commentReference{w:id=2}',
     ])
-    @pytest.mark.fails_for(
-        but_not=['w:drawing'], raises=AssertionError,
-        reason='an edit rebuilds the run from its text')
     def it_strips_the_text_beyond_a_run_without_text(self, kept):
         paragraph = Paragraph(element(
             'w:p/(w:r/%s,w:r/w:t" a ",w:r/%s,w:r/w:t" ")' % (kept, kept)), None)
@@ -475,8 +454,6 @@ class DescribeParagraph(object):
         assert paragraph._p.xml == xml(
             'w:p/(w:r/%s,w:r/w:t"a",w:r/%s)' % (kept, kept))
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit rebuilds the run from its text')
     def it_keeps_the_picture_of_a_run_whose_text_is_removed(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:r/(w:t"cd",w:drawing),w:r/w:drawing,'
@@ -494,8 +471,6 @@ class DescribeParagraph(object):
         (('aab', 'c'), 'a',       ('ab', 'c')),
         (('abc', ''),  'a',       ('bc', '')),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit rebuilds the run from its text')
     def it_splits_with_a_picture_or_a_note_in_one_part_only(
             self, before, first, second, kept):
         body = element('w:body/%s' % _run_with(before, kept))
@@ -775,8 +750,6 @@ class DescribeParagraph(object):
         paras = Paragraph(body[0], None).split(6, force=True)
         assert [_with_fields(para) for para in paras] == ['Page 1', '0 of']
 
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit turns the fields into plain text')
     def it_can_be_forced_to_insert_inside_a_field(self):
         paragraph = Paragraph(_p_with_fields('Page {PAGE|10} of'), None)
         paragraph.insert_text(6, 'x', force=True)

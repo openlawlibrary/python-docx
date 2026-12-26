@@ -12,6 +12,7 @@ import copy
 import math
 import os
 import pathlib
+from itertools import takewhile
 from ..enum.style import WD_STYLE_TYPE
 from .parfmt import ParagraphFormat
 from .run import Run
@@ -337,8 +338,8 @@ class Paragraph(Parented, BookmarkParent):
 
         """
         positions = list(positions)
-        for p in positions:
-            assert 0 < p < len(self.text)
+        for position in positions:
+            self._check_position(position, 1, len(self.text) - 1)
         self._p.flatten_fields()
         paras = []
         splitpos = positions.pop(0)
@@ -377,6 +378,12 @@ class Paragraph(Parented, BookmarkParent):
         self._forget_list_items()
         return paras
 
+    @staticmethod
+    def _check_position(position, first, last):
+        if not first <= position <= last:
+            raise ValueError('position %d is not in the range %d to %d' % (
+                position, first, last))
+
     def remove(self):
         """Removes this paragraph from its container."""
         self._p.getparent().remove(self._p)
@@ -395,54 +402,17 @@ class Paragraph(Parented, BookmarkParent):
             pass
 
     def remove_text(self, start=0, end=-1):
-        """Removes part of text retaining runs and styling."""
-        self._p.flatten_fields()
-
-        if end == -1:
-            end = len(self.text)
-        assert end > start and end <= len(self.text)
-
-        # Check a special case
-        # where both start and end fall in a single run.
-        runstart = 0
-        for run in self.runs:
-            runend = runstart + len(run.text)
-            if runstart <= start and end <= runend:
-                run.text = run.text[:(start-runstart)] \
-                    + run.text[(end-runstart):]
-                if not run.text:
-                    run._r.getparent().remove(run._r)
-                return self
-            runstart = runend
-
-        # We are removing text spanning multiple runs.
-        runstart = 0
-        runidx = 0
-        while runidx < len(self.runs) and end > start:
-            run = self.runs[runidx]
-            runend = runstart + len(run.text)
-            to_del = None
-            if start <= runstart and runend <= end:
-                to_del = run
-            else:
-                if runstart <= start < runend:
-                    _, to_del = run.split(start - runstart)
-                if runstart < end <= runend:
-                    if to_del:
-                        run = to_del
-                        split_pos = end - start
-                        runidx += 1
-                    else:
-                        split_pos = end - runstart
-                    to_del, _ = run.split(split_pos)
-                else:
-                    runidx += 1
-            if to_del:
-                runstart = runend - len(to_del.text)
-                end -= len(to_del.text)
-                to_del._r.getparent().remove(to_del._r)
-            else:
-                runstart = runend
+        """
+        Removes part of text retaining runs and styling. Raises |ValueError|
+        when there is no such text, or when a position is inside a symbol.
+        """
+        length = len(self.text)
+        end = length if end == -1 else end
+        self._check_position(start, 0, length - 1)
+        self._check_position(end, start + 1, length)
+        for position in {start, end} & self._p.positions_in_symbols:
+            raise ValueError('position %d is inside a symbol' % position)
+        self._p.replace_ranges([(start, end, '')])
         return self
 
     @property
@@ -650,7 +620,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         Replaces all occurences of oldch character with newch.
         """
-        return self._replace_run_texts(lambda text: text.replace(oldch, newch))
+        return self.replace_chars((oldch, newch))
 
     def replace_chars(self, *replacement_pairs):
         """
@@ -658,104 +628,79 @@ class Paragraph(Parented, BookmarkParent):
 
         Replaces all occurances of each replacement pair's oldch with the newch.
         """
-        def replace(text):
-            for oldch, newch in replacement_pairs:
-                text = text.replace(oldch, newch)
-            return text
-        return self._replace_run_texts(replace)
-
-    def _replace_run_texts(self, replace):
-        """
-        Give each run the text that *replace* makes of its text. Only a run
-        whose text changes gets new text, and the fields of the paragraph are
-        turned into their results only when one does.
-        """
-        changes = []
-        for run in self.runs:
-            text = run.text
-            new_text = replace(text)
-            if new_text != text:
-                changes.append((run, new_text))
-        if changes:
-            self._p.flatten_fields()
-            for run, new_text in changes:
-                run.text = new_text
+        for oldch, _ in replacement_pairs:
+            _check_old_text(oldch)
+        for oldch, newch in replacement_pairs:
+            if oldch not in self.run_text:
+                continue
+            ranges = []
+            runstart = 0
+            for run in self.runs:
+                text = run.text
+                ranges.extend(_ranges_of(oldch, newch, text, runstart))
+                runstart += len(text)
+            if ranges:
+                self._p.replace_ranges(ranges)
         return self
 
-    def insert_text(self, position, new_text):
+    def insert_text(self, position, new_text, force=False):
         """
-        Inserts text at a given position.
+        Inserts text at a given position. Raises |ValueError| when it is
+        inside an unknown symbol, or replaces the unknown symbols with their
+        text if *force* is true.
         """
         if not new_text:
             return self
+        self._check_position(position, 0, len(self.text))
         self._p.flatten_fields()
-        runend = 0
-        runstart = 0
-        for run in self.runs:
-            runstart = runend
-            runend += len(run.text)
-            if runend >= position:
-                run.text = run.text[:(position-runstart)] \
-                    + new_text + run.text[(position-runstart):]
-                break
+        if position in self._p.positions_in_symbols:
+            if not force:
+                raise ValueError('position %d is inside a symbol' % position)
+            self._p.flatten_symbols()
+        r, offset = self._p.run_to_insert(position) or (self.add_run()._r, 0)
+        r.insert_text(offset, new_text)
         return self
 
     def replace_text(self, old_text, new_text):
         """
         Replace all occurences of old_text with new_text. Keep runs formatting.
-        old_text can span multiple runs.
-        new_text is added to the run where old_text starts.
+        old_text can span multiple runs. Only the characters that differ
+        change. New text of another length goes to the run where the first of
+        them is.
         """
-        assert new_text
-        assert old_text
-        if old_text not in self.text:
-            return self
-        self._p.flatten_fields()
-        startpos = 0
-        while startpos < len(self.text):
-            try:
-                old_start = startpos + self.text[startpos:].index(old_text)
-                startpos = old_start + len(old_text)
-            except ValueError:
-                break
-
-            self.remove_text(start=old_start, end=startpos)\
-                .insert_text(old_start, new_text)
+        if not new_text:
+            raise ValueError('there is no new text')
+        _check_old_text(old_text)
+        ranges = _ranges_of(old_text, new_text, self.text)
+        if ranges:
+            self._p.replace_ranges(ranges)
         return self
 
     def lstrip(self, chars=None):
         """
         Left strip paragraph text.
         """
-        return self._strip_runs(lambda text: text.lstrip(chars))
+        text = self.run_text
+        self._strip(0, len(text) - len(text.lstrip(chars)))
+        return self
 
     def rstrip(self, chars=None):
         """
         Right strip paragraph text.
         """
-        return self._strip_runs(lambda text: text.rstrip(chars), last_first=True)
-
-    def _strip_runs(self, strip, last_first=False):
-        """
-        Give each run the text that *strip* makes of its text, up to the first
-        run with some text left or with a note reference. Remove the runs left
-        empty, but not a picture or a field mark, which have no text. The
-        fields are turned into their results only when some text changes.
-        """
-        runs = self.runs
-        for run in reversed(runs) if last_first else runs:
-            text = run.text
-            stripped = strip(text)
-            if stripped != text:
-                if self._p.has_fields:
-                    self._p.flatten_fields()
-                    return self._strip_runs(strip, last_first)
-                run.text = stripped
-            if stripped or run.footnote_reference_ids or run.endnote_reference_ids:
-                break
-            if not run._r.has_picture_or_field_mark:
-                run._r.getparent().remove(run._r)
+        text = self.run_text
+        self._strip(len(text.rstrip(chars)), len(text), last_first=True)
         return self
+
+    def _strip(self, start, end, last_first=False):
+        """
+        Remove the text from *start* to *end*, and the empty runs at the edge.
+        """
+        if start < end:
+            self._p.replace_ranges([(start, end, '')])
+        runs = self.runs[::-1] if last_first else self.runs
+        for run in list(takewhile(lambda run: not run.text, runs)):
+            self._p.remove_if_empty(run._r)
 
     def strip(self, chars=None):
         """
@@ -1116,3 +1061,22 @@ class Paragraph(Parented, BookmarkParent):
                 part._docPr = inlines[idx].docPr
 
         return parts
+
+
+def _check_old_text(old_text):
+    if not old_text:
+        raise ValueError('there is no text to replace')
+
+
+def _ranges_of(old, new, text, offset=0):
+    """
+    Return ``(start, end, new)`` for each place of *old* in *text*, whose first
+    character has the position *offset*.
+    """
+    ranges = []
+    start = text.find(old)
+    while start >= 0:
+        end = start + len(old)
+        ranges.append((offset + start, offset + end, new))
+        start = text.find(old, end)
+    return ranges

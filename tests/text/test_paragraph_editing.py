@@ -63,9 +63,6 @@ class DescribeParagraphEditing(object):
         ('bcaba', 'x',   'ax|b'),
         ('z',     'x',   'ab|*cab*|ab'),
     ])
-    @pytest.mark.fails_for(
-        cases=['ab-x-x|*cx*|x', 'c-x-ab|*xab*|ab'], raises=AssertionError,
-        reason='an edit rebuilds the run from its text')
     def it_replaces_each_occurrence_of_a_text(self, old, new, expected):
         paragraph = _paragraph('ab|*cab*|ab')
         assert paragraph.replace_text(old, new) is paragraph
@@ -212,9 +209,6 @@ class DescribeParagraphEditing_Structure(object):
         (lambda p: p.replace_char('c', 'x'),  'abxdef',  'xd'),
     ], ids=['replace all', 'replace start', 'insert before', 'insert inside',
             'remove', 'replace_char'])
-    @pytest.mark.fails_for(
-        cases=['replace all'], raises=AssertionError,
-        reason='an edit rebuilds the run from its text')
     def it_edits_the_text_of_a_hyperlink(
             self, edit, expected_text, expected_link):
         paragraph = Paragraph(element(_WITH_HYPERLINK), None)
@@ -235,9 +229,6 @@ class DescribeParagraphEditing_Structure(object):
         assert [para.text for para in paras] == ['a', 'bc', 'd']
 
     @pytest.mark.parametrize('position', [-1, 0, 4, 5])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_a_split_that_leaves_a_part_empty(self, position):
         body = element('w:body/w:p/w:r/w:t"abcd"')
         with pytest.raises(ValueError):
@@ -263,9 +254,6 @@ class DescribeParagraphEditing_Structure(object):
             paragraph.insert_text(1, 'x')
 
     @pytest.mark.parametrize('start, end', [(1, 1), (2, 1), (0, 3)])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_a_range_to_remove_that_is_empty_or_too_long(
             self, start, end):
         paragraph = Paragraph(element('w:p/w:r/w:t"ab"'), None)
@@ -273,9 +261,6 @@ class DescribeParagraphEditing_Structure(object):
             paragraph.remove_text(start, end)
         assert paragraph.text == 'ab'
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the text is lost when there is no run to put it in')
     def it_inserts_text_into_an_empty_paragraph(self):
         paragraph = Paragraph(element('w:p'), None)
         paragraph.insert_text(0, 'x')
@@ -377,7 +362,6 @@ class DescribeParagraphEditing_Structure(object):
         edit(paragraph)
         assert paragraph._p.xml == xml(expected_cxml)
 
-    @pytest.mark.xfail(raises=AssertionError, reason='a split copies what is not a run')
     def it_removes_a_run_that_a_replaced_character_leaves_empty(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:r/(w:rPr/w:b,w:t"c"))'), None)
@@ -499,9 +483,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         lambda p: p.replace_chars(('a', 'c'), ('c', 'bb')),
         lambda p: p.replace_text('a', 'bb'),
     ], ids=['replace_char', 'replace_chars', 'replace_text'])
-    @pytest.mark.fails_for(
-        but_not=['replace_char-w:tab', 'replace_chars-w:tab', 'replace_text-w:tab'],
-        raises=AssertionError, reason='an edit writes a new run from its text')
     def it_keeps_an_element_between_two_changes(self, edit, kept):
         paragraph = Paragraph(element(
             'w:p/w:r/(w:t"a",%s,w:t"a")' % kept), None)
@@ -512,9 +493,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         'w:br{w:type=page}', 'w:noBreakHyphen', 'w:tab',
         'w:sym{w:font=Symbol,w:char=F0B7}',
     ])
-    @pytest.mark.fails_for(
-        but_not=['w:tab'], raises=AssertionError,
-        reason='an edit writes a new run from its text')
     def it_keeps_an_element_whose_characters_are_in_the_new_text_of_a_run(
             self, kept):
         paragraph = Paragraph(element(
@@ -532,8 +510,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         ('bcd',  'bd',   'a|*b*|d'),
         ('ab',   'ab',   'a|*bc*|d'),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the text that stays is written again')
     def it_keeps_the_formatting_of_the_text_that_stays(
             self, old, new, expected):
         paragraph = _paragraph('a|*bc*|d')
@@ -556,8 +532,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         paragraph.replace_text(old, new)
         assert _with_fields(paragraph) == expected
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit writes a new run from its text')
     def it_replaces_text_in_a_run_beside_a_picture_in_its_own_run(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:r/w:drawing,w:r/w:t"cd")'), None)
@@ -638,18 +612,12 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         ('b',  'bx', 'abx|*cd*'),
         ('cd', 'xcd', 'ab|*xcd*'),
     ])
-    @pytest.mark.fails_for(
-        but_not=['b-bx-abx|*cd*'], raises=(AssertionError, pytest.fail.Exception),
-        reason='the new text is searched too, without end', run=False)
     def it_adds_text_to_the_text_that_it_replaces(self, old, new, expected):
         paragraph = _paragraph('ab|*cd*')
         paragraph.replace_text(old, new)
         assert _runs(paragraph) == expected
 
     @pytest.mark.parametrize('replace', ['replace_char', 'replace_text'])
-    @pytest.mark.xfail(
-        raises=(AssertionError, pytest.fail.Exception),
-        reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_an_empty_text_to_replace(self, replace):
         # it is found at every position, without end
         paragraph = Document().add_paragraph('abc')
@@ -657,9 +625,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
             getattr(paragraph, replace)('', 'x')
         assert paragraph.run_text == 'abc'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_changes_nothing_when_one_of_the_texts_to_replace_is_empty(self):
         paragraph = Document().add_paragraph('abc')
         with pytest.raises(ValueError):
@@ -708,9 +673,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
     ])
     @pytest.mark.parametrize('before, after', [
         ('x', ''), ('', 'x'), ('', '\tx')])
-    @pytest.mark.xfail(
-        raises=(AssertionError, pytest.fail.Exception),
-        reason='an edit rebuilds the run and loses what is not text', run=False)
     def it_keeps_an_element_when_text_is_added_beside_it(
             self, child, text, before, after):
         cxml = 'w:p/w:r/(w:t"a",%s,w:t"c")' % child
@@ -733,9 +695,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         lambda p: p.replace_text('a\\u', 'x'),
     ], ids=['text', 'character', 'strip', 'text across its end',
             'text across its start'])
-    @pytest.mark.fails_for(
-        but_not=['strip'], raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_does_not_edit_a_part_of_an_unknown_symbol(self, edit):
         paragraph = Paragraph(element(_UNKNOWN_SYMBOL), None)
         assert paragraph.run_text == 'a\\uF0B7 item'
@@ -746,9 +705,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         lambda p: p.insert_text(3, 'x'), lambda p: p.split(3),
         lambda p: p.remove_text(0, 3), lambda p: p.remove_text(6),
     ], ids=['insert', 'split', 'remove to it', 'remove from it'])
-    @pytest.mark.xfail(
-        raises=(TypeError, pytest.fail.Exception),
-        reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_a_position_inside_an_unknown_symbol(self, edit):
         paragraph = Paragraph(element(_UNKNOWN_SYMBOL), None)
         with pytest.raises(ValueError):
@@ -759,8 +715,9 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         (lambda p: p.split(3, force=True), ['a\\u', 'F0B7 item']),
         (lambda p: p.insert_text(3, 'x', force=True), ['a\\uxF0B7 item']),
     ], ids=['split', 'insert'])
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit inside an unknown symbol cannot be forced')
+    @pytest.mark.fails_for(
+        cases=['split'], raises=TypeError,
+        reason='an edit inside an unknown symbol cannot be forced')
     def but_it_edits_inside_an_unknown_symbol_with_force(self, edit, expected):
         body = element('w:body/' + _UNKNOWN_SYMBOL)
         edit(Paragraph(body[0], None))
@@ -885,9 +842,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
     ])
     @pytest.mark.parametrize('cxml', [
         'w:p/w:r/(w:t"ab",%s,w:t"cd")', 'w:p/(w:r/w:t"ab",w:r/%s,w:r/w:t"cd")'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_an_element_between_two_parts_that_change(
             self, cxml, kept, text):
         paragraph = Paragraph(element(cxml % kept), None)
@@ -937,8 +891,8 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         'w:hyperlink{w:anchor=x}/w:r/w:t"b"',
         'w:r/(w:rPr/w:b,w:t"b")',
     ], ids=['field', 'note', 'link', 'bold'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
+    @pytest.mark.fails_for(
+        cases=['field'], raises=AssertionError,
         reason='an edit turns the fields into plain text, or cuts one')
     def it_adds_no_text_beyond_the_replaced_text(self, after):
         cxml = 'w:p/(w:r/(w:t"a",w:tab%s),%s)'
@@ -988,9 +942,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         paragraph.replace_text('bc', 'xy', force=True)
         assert paragraph._p.xml == xml('w:p/(%s)' % runs % ('ax', 'yd'))
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_adds_text_between_two_runs_to_the_first(self):
         cxml = 'w:p/(w:r/w:t"%s",w:r/(w:rPr/w:b,w:t"b"))'
         paragraph = Paragraph(element(cxml % 'a'), None)
@@ -1004,9 +955,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         assert paragraph._p.xml == xml(
             'w:p/(w:r/w:t"a",w:r/w:rPr/w:b,w:r/w:t"c")')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_replaces_one_of_two_unknown_symbols(self):
         symbol = 'w:sym{w:font=Wingdings,w:char=%s}'
         paragraph = Paragraph(element(
@@ -1027,7 +975,6 @@ class DescribeParagraphEditing_Positions(object):
     """
 
     @pytest.mark.parametrize('position', [-1, 3, 100])
-    @pytest.mark.xfail(raises=pytest.fail.Exception, reason='the insert is ignored')
     def it_raises_on_an_insert_outside_the_text(self, position):
         paragraph = Paragraph(element('w:p/w:r/w:t"ab"'), None)
         with pytest.raises(ValueError):
@@ -1042,7 +989,6 @@ class DescribeParagraphEditing_Positions(object):
         with pytest.raises(ValueError):
             paragraph.insert_text(len(paragraph.text), 'x')
 
-    @pytest.mark.xfail(raises=pytest.fail.Exception, reason='the start is not checked')
     def it_raises_on_a_negative_start_of_a_range_to_remove(self):
         paragraph = Paragraph(element('w:p/w:r/w:t"abcd"'), None)
         with pytest.raises(ValueError):
@@ -1053,7 +999,6 @@ class DescribeParagraphEditing_Positions(object):
         'w:r/(w:rPr/w:vertAlign{w:val=superscript},w:footnoteRef)',
         'w:r/w:drawing', 'w:r/w:br{w:type=page}', 'w:r/w:rPr/w:b',
     ])
-    @pytest.mark.xfail(raises=AssertionError, reason='the text goes to the first run')
     def it_inserts_at_the_start_of_the_first_run_with_text(self, before):
         # a page break has a character, so the text goes after that
         position = 1 if 'w:br' in before else 0
@@ -1184,9 +1129,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         assert paragraph._p.xml == xml(
             'w:p/(w:r/(w:rPr/w:b,w:t"x"),w:r/w:rPr/w:i)')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_reads_and_keeps_a_non_breaking_hyphen(self):
         paragraph = Paragraph(
             element('w:p/w:r/(w:t"a",w:noBreakHyphen,w:t"b")'), None)
@@ -1223,9 +1165,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         lambda p: p.replace_text('a', 'x'), lambda p: p.insert_text(1, 'x'),
         lambda p: setattr(p.runs[0], 'text', 'x'),
     ])
-    @pytest.mark.fails_for(
-        cases=['<lambda>0'], raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_edits_text_next_to_a_field_mark_without_its_start(self, edit):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"a",w:r/w:fldChar{w:fldCharType=separate})'), None)
@@ -1237,9 +1176,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         paragraph.runs[0].text = 'ab'
         assert paragraph._p.xml == xml('w:p/w:r/w:t"ab"')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_the_elements_of_a_long_text(self):
         # SequenceMatcher leaves out frequent characters from 200 on
         long_ = 'the rain in spain falls mainly on the plain ' * 6
@@ -1251,9 +1187,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         assert paragraph.text == text + '!'
         assert len(paragraph._p.xpath('w:r/w:noBreakHyphen')) == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_an_element_when_a_character_before_it_changes(self):
         body = 'abab baab ' * 25
         paragraph = Paragraph(element(
@@ -1261,9 +1194,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         paragraph.runs[0].text = 'y' + paragraph.text[1:]
         assert len(paragraph._p.xpath('w:r/w:noBreakHyphen')) == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_the_elements_of_a_text_of_200_characters_or_more(self):
         # SequenceMatcher ignores frequent characters from 200 on (autojunk)
         texts = ['Section 12 says that the owner of the land may appeal',
@@ -1278,9 +1208,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         assert len(paragraph._p.xpath('w:r/w:noBreakHyphen')) == 4
 
     @pytest.mark.parametrize('position', range(1, 40))
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_each_symbol_when_text_that_repeats_changes(self, position):
         check_box = 'w:sym{w:font=Wingdings,w:char=F0A8}'
         r = element('w:r/(%s)' % ','.join(
@@ -1312,9 +1239,6 @@ class DescribeParagraphEditing_SoftHyphens(object):
         (lambda p: p.replace_text('abcd', 'abcde'),
          '(w:t"ab",w:softHyphen,w:t"cde")'),
     ])
-    @pytest.mark.fails_for(
-        but_not=['<lambda>-w:t"NEW"1', '<lambda>-w:t"ad"'], raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_goes_with_the_text_on_both_sides_of_it(self, edit, expected):
         paragraph = Paragraph(element(
             'w:p/w:r/(w:t"ab",w:softHyphen,w:t"cd")'), None)
@@ -1470,9 +1394,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         lambda p: p.runs[0].clear(),
         lambda p: p.insert_text(1, 'x', force=True),
     ])
-    @pytest.mark.fails_for(
-        cases=['<lambda>3'], raises=TypeError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_edits_a_paragraph_where_a_field_of_an_earlier_one_ends(self, edit):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:r/%s,w:r/w:t"c")' % _mark_cxml('end')), None)
@@ -1501,8 +1422,6 @@ class DescribeParagraphEditing_TableOfContentsEntry(object):
         paragraph.replace_text('Title', 'Name')
         assert paragraph._p.xml == xml(self._cxml('Name'))
 
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit rebuilds the run and loses what is not text')
     def it_makes_plain_text_of_a_field_in_a_hyperlink(self):
         paragraph = self._paragraph()
         paragraph.insert_text(7, 'x', force=True)
