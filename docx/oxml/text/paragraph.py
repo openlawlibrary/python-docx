@@ -111,28 +111,18 @@ class CT_P(BaseOxmlElement):
         self.insert(0, pPr)
         return pPr
 
-    def add_hyperlink(self, text, reference):
+    def add_hyperlink(self, text, anchor=None, rId=None):
         """
         Return a new ``<w:hyperlink>`` element inserted at the end of this
-        paragraph. The `reference` can be a valid URL or an bookmark name.
-
-        If the `reference` is a URL than a relationship element is created in
-        the relationship part of the document, and the id of this relationship
-        is stored in `relationship_id` attribute of the ``<w:hyperlink>``.
-
-        If the `reference` is an bookmark name then that value is stored in
-        `anchor` attribute of the ``<w:hyperlink>``.
+        paragraph. It leads to the bookmark with the name *anchor*, or to the
+        URL of the relationship *rId*.
         """
         new_h = self._add_hyperlink()
         r = new_h._add_r()
         r.text = text
         r.style = 'Hyperlink'
-        if reference.startswith('rId'):
-            # reference is an relationship id of a URL,
-            # so it's stored in a `relationship_id`
-            new_h.relationship_id = reference
-        else:
-            new_h.anchor = reference
+        new_h.anchor = anchor
+        new_h.relationship_id = rId
         return new_h
 
     def add_p_before(self):

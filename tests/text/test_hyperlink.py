@@ -85,7 +85,6 @@ class DescribeHyperlink(object):
         hyperlink = paragraph.add_hyperlink('the site', 'https://example.com/')
         assert hyperlink.link == 'https://example.com/'
 
-    @pytest.mark.xfail(raises=AssertionError, reason='the anchor is left out')
     def it_knows_the_place_in_the_page_that_it_leads_to(self):
         # Word opens the page at the anchor, although the spec says that r:id
         # supersedes w:anchor (17.16.22).
@@ -110,9 +109,6 @@ class DescribeHyperlink(object):
         'a.pdf#page=2',
         '#part',
     ])
-    @pytest.mark.fails_for(
-        but_not=['https://example.com:8080/a?b=c#d'], raises=AssertionError,
-        reason='it is written as the name of a bookmark')
     def it_can_have_any_url(self, url):
         hyperlink = Document().add_paragraph().add_hyperlink('x', url)
         assert hyperlink._h.anchor is None
@@ -128,9 +124,6 @@ class DescribeHyperlink(object):
         assert hyperlink.link == url
 
     @pytest.mark.parametrize('name', ['rIdentity', 'sec-1.2', '§ 1'])
-    @pytest.mark.fails_for(
-        cases=['rIdentity'], raises=KeyError,
-        reason='a name that starts with "rId" is read as a relationship')
     def it_can_lead_to_a_bookmark_with_any_name(self, name):
         hyperlink = Document().add_paragraph().add_hyperlink('x', name)
         assert hyperlink._h.anchor == hyperlink.link == name
