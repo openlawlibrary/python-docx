@@ -40,9 +40,9 @@ class Paragraph(Parented, BookmarkParent):
 
     def add_footnote(self, num_format=None, auto_paragraph=True):
         """
-        Append a run that contains a ``<w:footnoteReferenceId>`` element.
-        The footnotes are kept in order by `footnote_reference_id`, so
-        the appropriate id is calculated based on the current state.
+        Append a run that contains a ``<w:footnoteReference>`` element, and
+        return its new footnote. The ids of the footnotes stay in the order
+        of the references.
 
         :param num_format: The numbering format for the footnote. Can be 'decimal',
             'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', etc.
@@ -51,25 +51,12 @@ class Paragraph(Parented, BookmarkParent):
             paragraph in the footnote with the 'FootnoteText' style and insert a
             footnoteRef element in the first run.
         """
-        document = find_containing_document(self)
-        new_fr_id = document._calculate_next_footnote_reference_id(self._p)
-        r = self._p.add_r()
-        r.add_footnoteReference(new_fr_id)
-        footnote = document._add_footnote(new_fr_id)
-
-        # Add initial paragraph with footnote reference mark if requested
-        if auto_paragraph:
-            p = footnote.add_paragraph()
-            p.style = 'Footnote Text'
-            # Add the footnote reference mark in the first run
-            r = p._p.add_r()
-            rPr = r.get_or_add_rPr()
-            rPr.style = 'FootnoteReference'
-            r.add_footnoteRef()
+        footnote = self._add_note('footnote', auto_paragraph)
 
         # Configure section footnote properties if requested
         if num_format is not None:
             # Find the section containing this paragraph
+            document = find_containing_document(self)
             section = self._find_containing_section(document)
             sectPr = section._sectPr
 
@@ -80,9 +67,9 @@ class Paragraph(Parented, BookmarkParent):
 
     def add_endnote(self, section_endnote=False, num_format=None, auto_paragraph=True):
         """
-        Append a run that contains a ``<w:endnoteReference>`` element.
-        The endnotes are kept in order by `endnote_reference_id`, so
-        the appropriate id is calculated based on the current state.
+        Append a run that contains a ``<w:endnoteReference>`` element, and
+        return its new endnote. The ids of the endnotes stay in the order
+        of the references.
 
         :param section_endnote: If True, configure endnotes to appear at the end of
             the current section ('sectEnd') instead of the end of the document ('docEnd').
@@ -93,25 +80,12 @@ class Paragraph(Parented, BookmarkParent):
             paragraph in the endnote with the 'EndnoteText' style and insert an
             endnoteRef element in the first run.
         """
-        document = find_containing_document(self)
-        new_er_id = document._calculate_next_endnote_reference_id(self._p)
-        r = self._p.add_r()
-        r.add_endnoteReference(new_er_id)
-        endnote = document._add_endnote(new_er_id)
-
-        # Add initial paragraph with endnote reference mark if requested
-        if auto_paragraph:
-            p = endnote.add_paragraph()
-            p.style = 'Endnote Text'
-            # Add the endnote reference mark in the first run
-            r = p._p.add_r()
-            rPr = r.get_or_add_rPr()
-            rPr.style = 'EndnoteReference'
-            r.add_endnoteRef()
+        endnote = self._add_note('endnote', auto_paragraph)
 
         # Configure section endnote properties if requested
         if section_endnote or num_format is not None:
             # Find the section containing this paragraph
+            document = find_containing_document(self)
             section = self._find_containing_section(document)
             sectPr = section._sectPr
 
@@ -126,6 +100,28 @@ class Paragraph(Parented, BookmarkParent):
                 sectPr.endnote_number_format = num_format
 
         return endnote
+
+    def _add_note(self, kind, auto_paragraph):
+        """
+        Append a run with a reference to a new note, and return the note.
+        *kind* is "footnote" or "endnote". With *auto_paragraph*, the note
+        gets a paragraph that starts with its mark.
+        """
+        def add_run(paragraph):
+            r = paragraph._p.add_r()
+            r.get_or_add_rPr().style = '%sReference' % kind.capitalize()
+            return r
+
+        document = find_containing_document(self)
+        reference = getattr(add_run(self), 'add_%sReference' % kind)()
+        note = getattr(document, '%ss' % kind).add_note(reference)
+        if auto_paragraph:
+            paragraph = note.add_paragraph()
+            style = '%s Text' % kind.capitalize()
+            if style in document.styles:
+                paragraph.style = style
+            getattr(add_run(paragraph), 'add_%sRef' % kind)()
+        return note
 
     def add_hyperlink(self, text, reference):
         """
@@ -273,30 +269,18 @@ class Paragraph(Parented, BookmarkParent):
         """
         Returns a list of |Footnote| instances that refers to the footnotes in this paragraph.
         """
-        footnote_list = []
-        reference_ids = self._p.footnote_reference_ids
-        document = find_containing_document(self)
-        if document is None:
-            return footnote_list
-        footnotes = document.footnotes
-        for ref_id in reference_ids:
-            footnote_list.append(footnotes[ref_id])
-        return footnote_list
+        ids = self._p.footnote_reference_ids
+        notes = find_containing_document(self).footnotes if ids else None
+        return [notes[id_] for id_ in ids]
 
     @property
     def endnotes(self):
         """
         Returns a list of |Endnote| instances that refers to the endnotes in this paragraph.
         """
-        endnote_list = []
-        reference_ids = self._p.endnote_reference_ids
-        document = find_containing_document(self)
-        if document is None:
-            return endnote_list
-        endnotes = document.endnotes
-        for ref_id in reference_ids:
-            endnote_list.append(endnotes[ref_id])
-        return endnote_list
+        ids = self._p.endnote_reference_ids
+        notes = find_containing_document(self).endnotes if ids else None
+        return [notes[id_] for id_ in ids]
 
     @property
     def hyperlinks(self):
@@ -321,14 +305,6 @@ class Paragraph(Parented, BookmarkParent):
         if ilvl is not None:
             paragraph.set_li_lvl(self.part.styles, self, ilvl)
         return paragraph
-
-    def increment_containing_footnote_reference_ids(self):
-        for r in self.runs:
-            r._r.increment_containing_footnote_reference_ids()
-
-    def increment_containing_endnote_reference_ids(self):
-        for r in self.runs:
-            r._r.increment_containing_endnote_reference_ids()
 
     def split(self, *positions, force=False):
         """Splits paragraph at given positions in ``run_text`` keeping formatting.
@@ -765,32 +741,11 @@ class Paragraph(Parented, BookmarkParent):
         in w:body/w:sectPr, while other sections have sectPr as the last child
         of the paragraph that ends that section.
         """
-        # Get all paragraphs in the document
-        all_paragraphs = document.paragraphs
-
-        # Find the index of this paragraph
-        try:
-            para_index = next(i for i, p in enumerate(all_paragraphs) if p._p is self._p)
-        except StopIteration:
-            # Paragraph not found in document, return last section as fallback
-            return document.sections[-1]
-
-        # Iterate through paragraphs starting from this one to find the next section break
-        # Each section break is indicated by a sectPr element in the paragraph
-        for i in range(para_index, len(all_paragraphs)):
-            p_element = all_paragraphs[i]._p
-            # Check if this paragraph has a sectPr (marks end of section)
-            if p_element.pPr is not None and p_element.pPr.sectPr is not None:
-                # This paragraph ends a section, find which section index it is
-                # by counting sectPr elements up to this point
-                section_index = sum(
-                    1 for j in range(i + 1)
-                    if all_paragraphs[j]._p.pPr is not None
-                    and all_paragraphs[j]._p.pPr.sectPr is not None
-                )
-                return document.sections[section_index]
-
-        # No section break found after this paragraph, it's in the last section
+        ends = self._p.xpath(
+            '(./w:pPr/w:sectPr | following::w:pPr/w:sectPr)[1]')
+        for section in document.sections:
+            if ends and section._sectPr is ends[0]:
+                return section
         return document.sections[-1]
 
     def _insert_paragraph_before(self):

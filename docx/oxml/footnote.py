@@ -1,51 +1,63 @@
 # encoding: utf-8
 
 """
-Custom element classes related to footnote (CT_FtnEnd, CT_Footnotes).
+Custom element classes related to footnotes and endnotes.
 """
 
 from .blkcntnr import CT_BlockContainer
+from .simpletypes import ST_DecimalNumber, ST_String
 from .xmlchemy import (
-    BaseOxmlElement, OxmlElement, RequiredAttribute, OneOrMore
-)
-from .simpletypes import (
-    ST_DecimalNumber
+    BaseOxmlElement, OptionalAttribute, RequiredAttribute, ZeroOrMore
 )
 
-class CT_Footnotes(BaseOxmlElement):
-    """
-    ``<w:footnotes>`` element, containing a sequence of footnote (w:footnote) elements
-    """
-    footnote_sequence = OneOrMore('w:footnote')
 
-    def add_footnote(self, footnote_reference_id):
+class CT_Notes(BaseOxmlElement):
+    """
+    What ``<w:footnotes>`` and ``<w:endnotes>`` have in common. A subclass
+    declares `note`, its child element.
+    """
+
+    def add_note(self, id):
         """
-        Create a ``<w:footnote>`` element with `footnote_reference_id`.
+        Return a new note with the id *id*, added after the others.
         """
-        new_f = self.add_footnote_sequence()
-        new_f.id = footnote_reference_id
-        return new_f
+        note = self._add_note()
+        note.id = id
+        return note
 
     def get_by_id(self, id):
-        xpath = 'w:footnote[@w:id=$id]'
-        found = self.xpath(xpath, id=str(id))
-        if not found:
-            return None
-        return found[0]
+        """
+        The first note with the id *id*, or |None|.
+        """
+        found = self.xpath('*[@w:id=$id]', id=str(id))
+        return found[0] if found else None
 
 
-class CT_FtnEnd(CT_BlockContainer):
+class CT_Footnotes(CT_Notes):
     """
-    ``<w:footnote>`` element, containing the properties for a specific footnote
+    ``<w:footnotes>``, the root element of the footnotes part.
+    """
+    note = ZeroOrMore('w:footnote')
+
+
+class CT_Endnotes(CT_Notes):
+    """
+    ``<w:endnotes>``, the root element of the endnotes part.
+    """
+    note = ZeroOrMore('w:endnote')
+
+
+class CT_FtnEdn(CT_BlockContainer):
+    """
+    ``<w:footnote>`` or ``<w:endnote>``, a note or a separator.
     """
     id = RequiredAttribute('w:id', ST_DecimalNumber)
+    type = OptionalAttribute('w:type', ST_String)
 
-    def add_footnote_before(self, footnote_reference_id):
+    @property
+    def is_separator(self):
         """
-        Create a ``<w:footnote>`` element with `footnote_reference_id`
-        and insert it before the current element.
+        True for the line that separates the notes from the text, and for
+        the text that says that a note goes on.
         """
-        new_footnote = OxmlElement('w:footnote')
-        new_footnote.id = footnote_reference_id
-        self.addprevious(new_footnote)
-        return new_footnote
+        return self.type not in (None, 'normal')

@@ -227,28 +227,6 @@ class CT_R(BaseOxmlElement):
         self.insert(0, rPr)
         return rPr
 
-    def add_footnoteReference(self, id):
-        """
-        Return a newly added ``<w:footnoteReference>`` element containing
-        the footnote reference id.
-        """
-        rPr = self._add_rPr()
-        rPr.style = 'FootnoteReference'
-        new_fr = self._add_footnoteReference()
-        new_fr.id = id
-        return new_fr
-
-    def add_endnoteReference(self, id):
-        """
-        Return a newly added ``<w:endnoteReference>`` element containing
-        the endnote reference id.
-        """
-        rPr = self._add_rPr()
-        rPr.style = 'EndnoteReference'
-        new_er = self._add_endnoteReference()
-        new_er.id = id
-        return new_er
-
     def add_footnoteRef(self):
         """
         Return a newly added ``<w:footnoteRef>`` element.
@@ -326,17 +304,6 @@ class CT_R(BaseOxmlElement):
             if child.tag == qn('w:footnoteReference'):
                 yield child.id
 
-    def increment_containing_footnote_reference_ids(self):
-        """
-        Increment all footnote reference ids by one if they exist.
-        Return all footnote reference ids (``<w:footnoteReference>``), or |None| if not present.
-        """
-        if self.footnoteReference_lst is not None:
-            for i in range(len(self.footnoteReference_lst)):
-                self.footnoteReference_lst[i].id += 1
-            return self.footnoteReference_lst
-        return None
-
     @property
     def endnote_reference_ids(self):
         """
@@ -345,17 +312,6 @@ class CT_R(BaseOxmlElement):
         for child in self:
             if child.tag == qn('w:endnoteReference'):
                 yield child.id
-
-    def increment_containing_endnote_reference_ids(self):
-        """
-        Increment all endnote reference ids by one if they exist.
-        Return all endnote reference ids (``<w:endnoteReference>``), or |None| if not present.
-        """
-        if self.endnoteReference_lst is not None:
-            for i in range(len(self.endnoteReference_lst)):
-                self.endnoteReference_lst[i].id += 1
-            return self.endnoteReference_lst
-        return None
 
     @property
     def style(self):
