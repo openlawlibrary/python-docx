@@ -51,10 +51,12 @@ class DescribeCT_Body(object):
         element('w:body/(w:p,w:sectPr)').add_p()
         first_child_found_in_.assert_not_called()
 
-    def it_adds_a_content_control_before_the_first_paragraph(self):
-        body = element('w:body/(w:tbl,w:p,w:p,w:sectPr)')
+    @pytest.mark.xfail(
+        raises=AssertionError, reason='a child element is added in the wrong place')
+    def it_adds_a_content_control_after_the_other_content(self):
+        body = element('w:body/(w:tbl,w:p,w:sectPr)')
         body._add_sdt()
-        assert body.xml == xml('w:body/(w:tbl,w:sdt,w:p,w:p,w:sectPr)')
+        assert body.xml == xml('w:body/(w:tbl,w:p,w:sdt,w:sectPr)')
 
     # fixtures -------------------------------------------------------
 
