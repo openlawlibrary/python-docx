@@ -10,7 +10,6 @@ from itertools import takewhile
 from .run import (
     changed_characters, shows_content, shows_nothing, surrounded_hyphens)
 from ..ns import qn
-from ..sdts import CT_SdtBase
 from ..shared import allow_edit, iter_runs
 from ..xmlchemy import (
     BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
@@ -56,10 +55,10 @@ class CT_P(BaseOxmlElement):
     """
     ``<w:p>`` element, containing the properties, text for a paragraph and content controls.
     """
-    sdt = ZeroOrMore('w:sdt', CT_SdtBase)
-    bookmarkStart = ZeroOrMore('w:bookmarkStart', successors=('w:pPr', 'w:r',))
-    pPr = ZeroOrOne('w:pPr', successors=('w:bookmarkEnd',))
-    r = ZeroOrMore('w:r', successors=('w:bookmarkEnd',))
+    sdt = ZeroOrMore('w:sdt')
+    bookmarkStart = ZeroOrMore('w:bookmarkStart')  # custom inserter below
+    pPr = ZeroOrOne('w:pPr')  # custom inserter below
+    r = ZeroOrMore('w:r')
     bookmarkEnd = ZeroOrMore('w:bookmarkEnd')
     hyperlink = ZeroOrMore('w:hyperlink')
 
@@ -106,6 +105,11 @@ class CT_P(BaseOxmlElement):
                         child.tag != _RPR and True in in_code, len(in_code))
                 states[r] = True in in_code, len(in_code)
         return states
+
+    def _insert_bookmarkStart(self, bookmarkStart):
+        # before all the content of the paragraph
+        self.insert(0 if self.pPr is None else 1, bookmarkStart)
+        return bookmarkStart
 
     def _insert_pPr(self, pPr):
         self.insert(0, pPr)

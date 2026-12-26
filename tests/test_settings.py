@@ -46,8 +46,6 @@ class DescribeSettings(object):
 
     @pytest.mark.parametrize('kind, value', [
         ('footnote', 'beneathText'), ('endnote', 'sectEnd')])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='a child element is added in the wrong place')
     def it_puts_the_position_of_the_notes_before_the_separators(
             self, kind, value):
         cxml = 'w:settings/w:%sPr/(%%sw:%s{w:id=0},w:%s{w:id=1})' % (

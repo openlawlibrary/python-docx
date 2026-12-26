@@ -60,7 +60,7 @@ class BlockItemContainer(Parented, BookmarkParent):
         Appends created content control to the content in this container.
         """
         from .sdt import SdtBase
-        sdt = self._element._new_sdt()
+        sdt = self._element._add_sdt()
 
         sdtPr = sdt._add_sdtPr()
         sdtPr.name = tag_name
@@ -68,7 +68,6 @@ class BlockItemContainer(Parented, BookmarkParent):
         sdtPr.alias_val = alias_name
 
         sdt._add_sdtContent()
-        self._element.append(sdt)
         return SdtBase(sdt, self)
 
     @property
