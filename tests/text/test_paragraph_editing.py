@@ -105,7 +105,6 @@ class DescribeParagraphEditing(object):
         assert [p._p for p in paragraphs] == list(body)[:-1]
         assert all(len(p._p.xpath('w:pPr/w:jc')) == 1 for p in paragraphs)
 
-    @pytest.mark.xfail(raises=AssertionError, reason='a split copies what is not a run')
     def it_replaces_its_line_breaks_with_spaces(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/(w:t"a",w:br,w:t"b"),w:r/(w:br,w:t"c"))'), None)
@@ -222,8 +221,6 @@ class DescribeParagraphEditing_Structure(object):
         assert [link.text for link in first.hyperlinks] == ['c']
         assert [link.text for link in second.hyperlinks] == ['d']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit turns the fields into plain text')
     def it_splits_at_positions_in_any_order(self):
         paras = _split('w:p/w:r/w:t"abcd"', 3, 1, 3)
         assert [para.text for para in paras] == ['a', 'bc', 'd']
@@ -243,8 +240,6 @@ class DescribeParagraphEditing_Structure(object):
         assert [p.number for p in reversed(document.paragraphs)] == [
             '3.\t', '2.\t', '1.\t']
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='an edit turns the fields into plain text')
     def it_raises_on_an_insert_inside_a_field_that_starts_the_text(self):
         paragraph = Paragraph(element(
             'w:p/w:r/(w:fldChar{w:fldCharType=begin},w:instrText"PAGE",'
@@ -266,9 +261,6 @@ class DescribeParagraphEditing_Structure(object):
         paragraph.insert_text(0, 'x')
         assert paragraph.text == 'x'
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an empty <w:r> without formatting is left out of the runs')
     def it_provides_access_to_an_empty_run_it_adds(self):
         paragraph = Paragraph(element('w:p'), None)
         run = paragraph.add_run()
@@ -448,15 +440,11 @@ class DescribeParagraphEditing_Structure(object):
         # the same as a w:br without attributes (17.3.3.4)
         'w:cr',
     ])
-    @pytest.mark.xfail(raises=AssertionError, reason='it looks for w:br only')
     def it_replaces_a_line_break_with_a_space_that_word_shows(self, br):
         paragraph = Paragraph(element('w:p/w:r/%s' % br), None)
         paragraph.remove_new_line_breaks
         assert paragraph._p.xml == xml('w:p/w:r/w:t{xml:space=preserve}" "')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_leaves_the_hidden_part_of_a_field_out_of_the_text_of_the_runs(
             self):
         paragraph = Paragraph(element(
@@ -524,9 +512,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         (' 10 ',  'abcd',  'Pageabcdof'),
         ('10 ',   'x',     'Page xof'),
     ])
-    @pytest.mark.fails_for(
-        but_not=[' 10 -abcd-Pageabcdof', '10 -x-Page xof'], raises=AssertionError,
-        reason='an edit turns the fields into plain text')
     def it_keeps_a_field_whose_result_stays(self, old, new, expected):
         paragraph = Paragraph(element('w:p/(%s)' % _PAGE), None)
         paragraph.replace_text(old, new)
@@ -539,8 +524,6 @@ class DescribeParagraphEditing_SeveralChanges(object):
         assert paragraph._p.xml == xml(
             'w:p/(w:r/w:t"ax",w:r/w:drawing,w:r/w:t"yd")')
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='each replacement reads the paragraph again')
     def it_edits_a_long_paragraph_with_a_field_in_one_pass(self):
         paragraph = Paragraph(element(
             'w:p/(%s,%s)' % (_PAGE, ','.join(['w:r/w:t" a "'] * 300))), None)
@@ -573,9 +556,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         getattr(paragraph, strip)()
         assert paragraph._p.xml == xml(expected)
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_inserts_before_a_field_that_ends_in_a_later_paragraph(self):
         mark = 'w:r/w:fldChar{w:fldCharType=%s}'
         cxml = '%s,w:r/w:instrText"TOC",%s,w:r/w:t"ab"' % (
@@ -656,8 +636,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         paragraph.remove_text(2)
         assert paragraph._p.xml == xml('w:p/w:r/w:t"ab"')
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='an edit turns the fields into plain text')
     def it_finds_a_field_after_the_end_of_one_from_another_paragraph(self):
         cxml = 'w:p/(w:r/w:t"a",w:r/%s,%s)' % (_MARK % 'end', _PAGE)
         paragraph = Paragraph(element(cxml), None)
@@ -715,17 +693,11 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         (lambda p: p.split(3, force=True), ['a\\u', 'F0B7 item']),
         (lambda p: p.insert_text(3, 'x', force=True), ['a\\uxF0B7 item']),
     ], ids=['split', 'insert'])
-    @pytest.mark.fails_for(
-        cases=['split'], raises=TypeError,
-        reason='an edit inside an unknown symbol cannot be forced')
     def but_it_edits_inside_an_unknown_symbol_with_force(self, edit, expected):
         body = element('w:body/' + _UNKNOWN_SYMBOL)
         edit(Paragraph(body[0], None))
         assert [Paragraph(p, None).run_text for p in body] == expected
 
-    @pytest.mark.xfail(
-        raises=TypeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_a_known_symbol_when_it_makes_another_plain_text(self):
         known = 'w:sym{w:font=Symbol,w:char=F0B0}'
         body = element('w:body/w:p/w:r/(%s,w:sym{w:font=Symbol,w:char=F0B7})'
@@ -734,9 +706,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         assert body.xml == xml(
             'w:body/(w:p/w:r/(%s,w:t"\\u"),w:p/w:r/w:t"F0B7")' % known)
 
-    @pytest.mark.xfail(
-        raises=TypeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_fields_when_it_makes_a_symbol_plain_text(self):
         body = element('w:body/w:p/(%s,%s' % (_PAGE, _UNKNOWN_SYMBOL[5:]))
         paragraph = Paragraph(body[0], None)
@@ -758,9 +727,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
     @pytest.mark.parametrize('inside', [(0, 2), (2, 5), (3, 5), (0, 4)])
     @pytest.mark.parametrize('wrapper', [
         'w:hyperlink{w:anchor=x}', 'w:sdt/w:sdtContent'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_edits_the_text_after_a_field_that_crosses_an_edge(
             self, wrapper, inside):
         start, end = inside
@@ -782,9 +748,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
     @pytest.mark.parametrize('text, expected', [
         # the field comes before or after the removed text, not in it
         ('b', 'acd'), ('c', 'abd'), ('bc', 'ad')])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_an_empty_field_at_the_edge_of_removed_text(
             self, text, expected):
         empty = ','.join(
@@ -809,9 +772,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         ['begin separate 12', 'end'], ['begin', 'separate 12', 'end'],
         ['begin separate 12 end'], ['begin separate', '12 end'],
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_inserts_after_a_field_whatever_runs_it_has(self, runs):
         cxml = 'w:p/(%s)' % ','.join(
             'w:r/(%s)' % ','.join(
@@ -823,9 +783,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         assert paragraph._p.xpath(
             'count(.//w:t[.="Q"]/preceding::w:fldChar)') == 3
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_inserts_after_a_field_that_ends_after_another_in_its_run(self):
         begin, separate, end = map(_mark_cxml, ('begin', 'separate', 'end'))
         paragraph = Paragraph(element(
@@ -859,9 +816,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         assert not paragraph._p.xpath(
             './/w:t[.="Q"]/preceding::w:fldChar')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_inserts_before_an_open_field_at_the_end_of_the_text(self):
         begin, separate = map(_mark_cxml, ('begin', 'separate'))
         open_field = 'w:r/%s,w:r/w:instrText"TOC",w:r/%s' % (begin, separate)
@@ -891,9 +845,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         'w:hyperlink{w:anchor=x}/w:r/w:t"b"',
         'w:r/(w:rPr/w:b,w:t"b")',
     ], ids=['field', 'note', 'link', 'bold'])
-    @pytest.mark.fails_for(
-        cases=['field'], raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_adds_no_text_beyond_the_replaced_text(self, after):
         cxml = 'w:p/(w:r/(w:t"a",w:tab%s),%s)'
         paragraph = Paragraph(element(cxml % ('', after)), None)
@@ -904,9 +855,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         lambda p: p.replace_text('5, and', '5(a), and'),
         lambda p: setattr(p.runs[0], 'text', '5(a), and'),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_adds_text_between_a_field_and_text_outside_the_field(self, edit):
         cxml = 'w:p/w:r/(%s,w:instrText"X",%s,w:t"5",%s,w:t"%%s")' % tuple(
             map(_mark_cxml, ('begin', 'separate', 'end')))
@@ -914,9 +862,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         edit(paragraph)
         assert paragraph._p.xml == xml(cxml % '(a), and')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_a_field_between_two_parts_that_change(self):
         cxml = 'w:p/(w:r/w:t"%s",{}w:r/w:t"%s")'.format(''.join(
             'w:r/%s,' % part for part in (
@@ -929,9 +874,6 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         paragraph.replace_text('See5,', 'see6.')
         assert paragraph._p.xml == xml('w:p/w:r/w:t"see6."')
 
-    @pytest.mark.xfail(
-        raises=TypeError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_formatting_in_a_field_that_it_makes_plain_text(self):
         runs = 'w:r/w:t"%s",w:r/(w:rPr/w:b,w:t"%s")'
         paragraph = Paragraph(element('w:p/(%s,%s,w:r/%s)' % (
@@ -1010,8 +952,6 @@ class DescribeParagraphEditing_Positions(object):
             in_break if position else
             'w:p/(%s,w:r/(w:rPr/w:i,w:t"xab"))' % before)
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='an edit turns the fields into plain text')
     def it_raises_on_an_insert_at_the_end_of_an_open_field(self):
         # as in the first paragraph of a table of contents
         cxml = 'w:p/(w:r/w:t"ab",w:r/%s,w:r/w:instrText"TOC",w:r/%s,w:r/w:t"c")' % (
@@ -1150,9 +1090,6 @@ class DescribeParagraphEditing_SeveralTextsInARun(object):
         Paragraph(body[0], None).split(1)
         assert len(body.xpath('w:p/w:sdt/w:sdtEndPr/w:rPr/w:b')) == 2
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_inserts_after_a_field_in_the_run_where_the_field_ends(self):
         mark = 'w:fldChar{w:fldCharType=%s}'
         cxml = ('w:p/(w:r/(%s,w:instrText"X"),w:r/(%s,%s,w:t"%%s"),w:r/w:t"c")'
@@ -1272,9 +1209,6 @@ class DescribeParagraphEditing_FieldsThatShowNothing(object):
         (lambda p: setattr(p.runs[-1], 'text', 'x'), '\t\tYesx'),
     ], ids=['strip', 'remove', 'replace', 'replace all', 'replace beside',
             'empty the run', 'set the run'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_them(self, edit, expected):
         begin, separate, end = map(_mark_cxml, ('begin', 'separate', 'end'))
         check_box = 'w:r/%s,w:r/w:instrText"FORMCHECKBOX",w:r/%s' % (
@@ -1295,9 +1229,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         lambda p: setattr(p.runs[-3], 'text', ''),
         lambda p: p.runs[-3].clear(),
     ])
-    @pytest.mark.fails_for(
-        but_not=['<lambda>0'], raises=IndexError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_removes_the_code_of_a_field_with_fields_at_two_levels_in_it(
             self, remove):
         def field(code, result):
@@ -1319,9 +1250,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         (lambda p: p.split(3, force=True), ['Act', ' of 1999']),
         (lambda p: p.remove_text(0, 3, force=True), [' of 1999']),
     ], ids=['insert', 'split', 'remove'])
-    @pytest.mark.xfail(
-        raises=(AssertionError, TypeError),
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_formatting_of_a_run_with_the_mark_of_a_field(
             self, edit, texts):
         body = element(
@@ -1337,9 +1265,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         lambda p: p.remove_text(0, 1),
         lambda p: setattr(p.runs[-3], 'text', ''),
     ])
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_removes_a_field_with_another_in_its_instruction(self, remove):
         paragraph = Paragraph(element(
             'w:p/(w:r/%s,w:r/w:instrText"IF",w:r/%s,w:r/w:instrText"PAGE",'
@@ -1352,9 +1277,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         assert paragraph.text == 'b'
         assert not paragraph._p.xpath('.//w:fldChar | .//w:instrText')
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_a_field_in_the_result_of_another_that_would_go(self):
         # an update of the outer field would bring the inner one back
         outer = 'w:p/(w:r/%s,w:r/w:instrText"X",w:r/%s,w:r/w:t"a",%%sw:r/%s)' % (
@@ -1366,9 +1288,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
             paragraph.remove_text(1, 2)
         assert paragraph._p.xml == xml(outer % inner)
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_a_field_in_the_result_of_another_that_loses_its_own_text(
             self):
         # the inner field shows nothing, but the edit did not empty it
@@ -1379,9 +1298,6 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
         paragraph.runs[3].text = ''
         assert paragraph._p.xpath('.//w:instrText/text()') == ['Y']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_the_text_before_a_removed_field_in_the_same_run(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/(w:t"b",%s),w:r/w:instrText"X",w:r/(%s,w:t" "),w:r/%s)'
@@ -1414,9 +1330,6 @@ class DescribeParagraphEditing_TableOfContentsEntry(object):
         return self.CXML % ((title,) + tuple(
             map(_mark_cxml, ('begin', 'separate', 'end'))))
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_edits_the_title_and_keeps_the_field(self):
         paragraph = self._paragraph()
         paragraph.replace_text('Title', 'Name')

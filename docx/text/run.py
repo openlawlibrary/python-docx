@@ -42,6 +42,7 @@ class Run(Parented, BookmarkParent):
             WD_BREAK.LINE_CLEAR_RIGHT: ('textWrapping', 'right'),
             WD_BREAK.LINE_CLEAR_ALL:   ('textWrapping', 'all'),
         }[break_type]
+        self._r.check_can_add()
         br = self._r.add_br()
         if type_ is not None:
             br.type = type_
@@ -61,6 +62,7 @@ class Run(Parented, BookmarkParent):
         (dpi) value specified in the image file, defaulting to 72 dpi if no
         value is specified, as is often the case.
         """
+        self._r.check_can_add()
         inline = self.part.new_pic_inline(image_path_or_stream, width, height)
         self._r.add_drawing(inline)
         return InlineShape(inline)
@@ -70,6 +72,7 @@ class Run(Parented, BookmarkParent):
         Add a ``<w:tab/>`` element at the end of the run, which Word
         interprets as a tab character.
         """
+        self._r.check_can_add()
         self._r._add_tab()
 
     def add_text(self, text):
@@ -79,6 +82,7 @@ class Run(Parented, BookmarkParent):
         the possibly more friendly approach of assigning text to the
         :attr:`Run.text` property.
         """
+        self._r.check_can_add()
         t = self._r.add_t(text)
         return _Text(t)
 
@@ -87,6 +91,7 @@ class Run(Parented, BookmarkParent):
         Add a ``<w:sym char font>`` element at the end of the run, which Word
         interptets as a symbol element for that specific font.
         """
+        self._r.check_can_add()
         self._r.add_symbol(char, font)
 
     def split(self, pos):
