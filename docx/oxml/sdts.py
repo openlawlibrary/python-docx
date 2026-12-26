@@ -71,7 +71,9 @@ class CT_SdtPr(BaseOxmlElement):
 
     @property
     def alias_val(self):
-        return self.alias.get('{%s}val' % nsmap['w'])
+        """The title of the control, or |None| if it has none."""
+        alias = self.alias
+        return alias.get('{%s}val' % nsmap['w']) if alias is not None else None
 
     @alias_val.setter
     def alias_val(self, alias_name):

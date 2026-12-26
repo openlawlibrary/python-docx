@@ -123,7 +123,6 @@ class DescribeContentControl(object):
         (control,) = paragraph.sdts
         assert (control.text, control.is_empty) == ('', True)
 
-    @pytest.mark.xfail(raises=AttributeError, reason='the title is taken as required')
     def it_can_have_no_title(self):
         # <w:alias> is optional
         paragraph = _add(Document(), _control('a', _run('x')))
@@ -170,17 +169,12 @@ class DescribeDocument_sdts(object):
             header.paragraphs[0].add_sdt(kind)
         assert sorted(document.sdts_all) == kinds
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='reading the controls adds each kind of header and footer')
     def it_adds_no_header_when_it_reads_its_controls(self):
         document = Document()
         before = document.element.xml
         document.sdts_all
         assert document.element.xml == before
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='reading the controls of a document changes it')
     def it_knows_the_part_of_a_control_in_a_header(self):
         document = Document()
         header = document.sections[0].header
@@ -194,9 +188,6 @@ class DescribeDocument_sdts(object):
         assert document.sdts_all['a'].part is document.part
 
     @pytest.mark.parametrize('is_there', [False, True])
-    @pytest.mark.xfail(
-        raises=(AttributeError, KeyError),
-        reason='reading the controls of a document changes it')
     def it_skips_a_footer_that_is_not_one(self, is_there):
         # in a damaged file it can name no part, or another part
         document = Document()
@@ -215,9 +206,6 @@ class DescribeDocument_sdts(object):
         '<w:del w:id="1" w:author="A">%s</w:del>',
         '<w:moveFrom w:id="1" w:author="A">%s</w:moveFrom>',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='controls that were deleted or moved away are included')
     def it_leaves_out_a_control_that_was_deleted(self, container):
         # as `paragraph.sdts` does
         document = Document()
@@ -226,8 +214,6 @@ class DescribeDocument_sdts(object):
         assert list(document.sdts_all) == []
 
     @pytest.mark.parametrize('place', ['header', 'table cell'])
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='only a document can find all its controls')
     def it_has_all_the_controls_of_another_container(self, place):
         document = Document()
         container = {

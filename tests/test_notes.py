@@ -402,8 +402,6 @@ class DescribeNotes(object):
         assert list(note.sdts) == ['x']
         assert [p.text for p in note.sdts['x'].paragraphs] == ['in the control']
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='it looks for the sections of the note')
     def it_has_all_the_content_controls_of_a_note(self, kind):
         note = _add_note(Document().add_paragraph('a'), kind)
         note.add_sdt('x')
@@ -711,12 +709,6 @@ class DescribeNoteProperties(object):
         ('/w:footnotePr/w:numFmt{w:val=lowerRoman}',
          'w:numFmt{w:val=upperLetter}', 'number_format', 'lowerRoman'),
     ])
-    @pytest.mark.fails_for(
-        but_not=[
-            '/w:footnotePr/w:numFmt{w:val=lowerRoman}-w:numFmt{w:val=upperLetter}-numb'
-            'er_format-lowerRoman',
-        ],
-        raises=AssertionError, reason='only the section is read')
     def it_uses_the_properties_of_the_document_that_a_section_does_not_set(
             self, notePr, in_settings, name, expected):
         # 17.11.11
