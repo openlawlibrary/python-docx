@@ -7,13 +7,14 @@ from __future__ import (
 )
 
 from . import parse_xml
-from .blkcntnr import CT_BlockContainer
+from .blkcntnr import CT_BlockContainer, WRAPPERS, children_in_wrappers
 from ..enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_ROW_HEIGHT_RULE
 from ..exceptions import InvalidSpanError
 from .ns import nsdecls, qn
 from ..shared import Emu, Twips
 from .simpletypes import (
-    ST_Merge, ST_TblLayoutType, ST_TblWidth, ST_TextDirection, ST_TwipsMeasure, XsdInt, ST_Border, ST_DecimalNumber
+    ST_Border, ST_Merge, ST_TblLayoutType, ST_TblWidth, ST_TextDirection,
+    ST_TwipsMeasure, ST_UniversalMeasure, XsdInt
 )
 from .xmlchemy import (
     BaseOxmlElement, OneAndOnlyOne, OptionalAttribute,
@@ -44,18 +45,48 @@ class CT_Row(BaseOxmlElement):
     trPr = ZeroOrOne('w:trPr')        # custom inserter below
     tc = ZeroOrMore('w:tc')
 
+    @property
+    def tc_lst(self):
+        """
+        The cells of this row, also those in a content control or custom XML.
+        """
+        return children_in_wrappers(self, qn('w:tc'))
+
+    @property
+    def grid_before(self):
+        """
+        The number of grid columns before the first cell of this row.
+        """
+        gridBefore = self.find('%s/%s' % (qn('w:trPr'), qn('w:gridBefore')))
+        return int(gridBefore.get(qn('w:val'))) if gridBefore is not None else 0
+
+    @property
+    def cells(self):
+        """
+        A list with ``(start, end, <w:tc>)`` for each cell of this row, where
+        *end* is the grid column after it.
+        """
+        cells, col = [], self.grid_before
+        for tc in self.tc_lst:
+            end = col + tc.grid_span
+            cells.append((col, end, tc))
+            col = end
+        return cells
+
     def tc_at_grid_col(self, idx):
         """
         The ``<w:tc>`` element appearing at grid column *idx*. Raises
         |ValueError| if no ``w:tc`` element begins at that grid column.
         """
-        grid_col = 0
+        grid_col = self.grid_before
         for tc in self.tc_lst:
             if grid_col == idx:
                 return tc
-            grid_col += tc.grid_span
             if grid_col > idx:
-                raise ValueError('no cell on grid column %d' % idx)
+                break
+            grid_col += tc.grid_span
+        if grid_col > idx:
+            raise ValueError('no cell on grid column %d' % idx)
         raise ValueError('index out of bounds')
 
     @property
@@ -64,7 +95,7 @@ class CT_Row(BaseOxmlElement):
         The index of this ``<w:tr>`` element within its parent ``<w:tbl>``
         element.
         """
-        return self.getparent().tr_lst.index(self)
+        return next(self.iterancestors(qn('w:tbl'))).tr_lst.index(self)
 
     @property
     def repeat_header_row(self):
@@ -126,6 +157,13 @@ class CT_Row(BaseOxmlElement):
         return CT_Tc.new()
 
 
+#: What a reader can see in a cell: all in its runs but space and breaks.
+_CONTENT = (
+    './/w:r/*[not(self::w:rPr or self::w:tab or self::w:br or self::w:cr or'
+    ' self::w:lastRenderedPageBreak or self::w:t[not(normalize-space())])]'
+    ' | .//*[local-name()="oMath"]')
+
+
 class CT_Tbl(BaseOxmlElement):
     """
     ``<w:tbl>`` element
@@ -135,6 +173,87 @@ class CT_Tbl(BaseOxmlElement):
     tblGrid = OneAndOnlyOne('w:tblGrid')
     tr = ZeroOrMore('w:tr')
     bookmarkEnd = ZeroOrMore('w:bookmarkEnd')
+
+    @property
+    def tr_lst(self):
+        """
+        The rows of this table, also those in a content control or custom XML.
+        """
+        return children_in_wrappers(self, qn('w:tr'))
+
+    @property
+    def grid(self):
+        """
+        The cells by row and grid column: a list for each row, with the
+        ``<w:tc>`` for each grid column. A cell that spans columns or rows is
+        there for each of them. A column where the row has no cell is |None|.
+
+        Raises ``NotImplementedError`` for a cell with content that continues
+        a cell which is not merged, or is not in the same columns: that would
+        hide its content.
+        """
+        col_count = self.col_count
+        grid = []
+        above = []
+        for tr in self.tr_lst:
+            row = [None] * tr.grid_before
+            for col, end, tc in tr.cells:
+                first = tc
+                if (tc.vMerge == ST_Merge.CONTINUE
+                        and col < len(above) and above[col] is not None):
+                    first = above[col]
+                    columns = [
+                        idx for idx, el in enumerate(above) if el is first]
+                    fits = first.vMerge is not None and columns == list(
+                        range(col, end))
+                    if not fits and tc.xpath(_CONTENT):
+                        raise NotImplementedError(
+                            'a cell with content continues a cell that is '
+                            'not merged with it')
+                row.extend([first] * (end - col))
+            row.extend([None] * (col_count - len(row)))
+            grid.append(row)
+            above = row
+        return grid
+
+    def check_span(self, top, left, height, width):
+        """
+        Raise |InvalidSpanError| if the cells of the region are not whole, or
+        one is missing, and ``NotImplementedError`` if a content control or
+        custom XML is around one of them.
+        """
+        trs, right, bottom = self.tr_lst, left + width, top + height
+        # only these rows are read: a table can have a merge in each row
+        merged = []
+        for tr in trs[top:bottom]:
+            cells = [cell for cell in tr.cells
+                     if cell[0] < right and cell[1] > left]
+            if not cells or cells[0][0] > left or cells[-1][1] < right:
+                raise InvalidSpanError('one of the rows has no cell there')
+            if cells[0][0] < left or cells[-1][1] > right:
+                raise InvalidSpanError('requested span not rectangular')
+            merged.append([tr] + [tc for _, _, tc in cells])
+
+        def is_cut_at(idx):
+            """
+            True if a cell of the region is on both sides of the start of row
+            *idx*, or if the merge would add one there and hide its content.
+            """
+            if not 0 < idx < len(trs):
+                return False
+            merged = {col for col, _, tc in trs[idx - 1].cells
+                      if tc.vMerge is not None}
+            return any(
+                tc.vMerge == ST_Merge.CONTINUE
+                and (col in merged or tc.xpath(_CONTENT))
+                for col, _, tc in trs[idx].cells if left <= col < right)
+
+        if is_cut_at(top) or is_cut_at(bottom):
+            raise InvalidSpanError('requested span not rectangular')
+        if (height > 1 or len(merged[0]) > 2) and any(
+                el.getparent().tag in WRAPPERS for row in merged for el in row):
+            raise NotImplementedError(
+                'a cell in a content control or custom XML is merged')
 
     @property
     def bidiVisual_val(self):
@@ -162,16 +281,6 @@ class CT_Tbl(BaseOxmlElement):
         The number of grid columns in this table.
         """
         return len(self.tblGrid.gridCol_lst)
-
-    def iter_tcs(self):
-        """
-        Generate each of the `w:tc` elements in this table, left to right and
-        top to bottom. Each cell in the first row is generated, followed by
-        each cell in the second row, etc.
-        """
-        for tr in self.tr_lst:
-            for tc in tr.tc_lst:
-                yield tc
 
     @classmethod
     def new_tbl(cls, rows, cols, width):
@@ -316,13 +425,11 @@ class CT_TblCellMar(BaseOxmlElement):
 
     @property
     def left(self):
-        l = self.l
-        if l is None:
-            return None
-        return l.width
+        return _width_of(_find_first(self, 'w:left', 'w:start'))
 
     @left.setter
     def left(self, value):
+        _remove_children(self, 'w:start')
         l = self.get_or_add_l()
         l.width = value
 
@@ -340,13 +447,11 @@ class CT_TblCellMar(BaseOxmlElement):
 
     @property
     def right(self):
-        r = self.r
-        if r is None:
-            return None
-        return r.width
+        return _width_of(_find_first(self, 'w:right', 'w:end'))
 
     @right.setter
     def right(self, value):
+        _remove_children(self, 'w:end')
         r = self.get_or_add_r()
         r.width = value
 
@@ -471,9 +576,7 @@ class CT_TblWidth(BaseOxmlElement):
     Used for ``<w:tblW>`` and ``<w:tcW>`` elements and many others, to
     specify a table-related width.
     """
-    # the type for `w` attr is actually ST_MeasurementOrPercent, but using
-    # XsdInt for now because only dxa (twips) values are being used. It's not
-    # entirely clear what the semantics are for other values like -01.4mm
+    # these write a number of twips; ``width`` reads the other forms too
     w = RequiredAttribute('w:w', XsdInt)
     t = RequiredAttribute('w:type', ST_TblWidth)
 
@@ -481,11 +584,9 @@ class CT_TblWidth(BaseOxmlElement):
     def width(self):
         """
         Return the EMU length value represented by the combined ``w:w`` and
-        ``w:type`` attributes.
+        ``w:type`` attributes, or |None| if they give no length.
         """
-        if self.type != 'dxa':
-            return None
-        return Twips(self.w)
+        return _width_of(self)
 
     @width.setter
     def width(self, value):
@@ -499,6 +600,38 @@ class CT_TblWidth(BaseOxmlElement):
     @type.setter
     def type(self, val):
         self.t = val
+
+
+def _width_of(element):
+    """
+    Return the length that *element* gives in its ``w:w`` and ``w:type``
+    attributes, or |None| for no element, a part of a width or an automatic
+    one (17.4.87); Word shows "nil" as automatic too. Without ``w:type`` it is in twips, and ``w:w`` can have a
+    unit of its own.
+    """
+    if element is None:
+        return None
+    w = element.get(qn('w:w'), '0')
+    if w.endswith('%'):
+        return None
+    if w[-1:].isalpha():
+        return ST_UniversalMeasure.convert_from_xml(w)
+    if element.get(qn('w:type'), 'dxa') != 'dxa':
+        return None
+    return Twips(int(float(w)))
+
+
+def _find_first(element, *tags):
+    """
+    Return the child of *element* with the first of the *tags* that it has.
+    """
+    children = (element.find(qn(tag)) for tag in tags)
+    return next((child for child in children if child is not None), None)
+
+
+def _remove_children(element, tag):
+    for child in element.findall(qn(tag)):
+        element.remove(child)
 
 
 class CT_Tc(CT_BlockContainer):
@@ -563,7 +696,8 @@ class CT_Tc(CT_BlockContainer):
         Generate a reference to each of the block-level content elements in
         this cell, in the order they appear.
         """
-        block_item_tags = (qn('w:p'), qn('w:tbl'), qn('w:sdt'))
+        block_item_tags = (
+            qn('w:p'), qn('w:tbl'), qn('w:sdt'), qn('w:customXml'))
         for child in self:
             if child.tag in block_item_tags:
                 yield child
@@ -579,9 +713,16 @@ class CT_Tc(CT_BlockContainer):
         """
         Return the top-left ``<w:tc>`` element of a new span formed by
         merging the rectangular region defined by using this tc element and
-        *other_tc* as diagonal corners.
+        *other_tc* as diagonal corners. Raises |InvalidSpanError| if it is not
+        a rectangle of whole cells, and ``NotImplementedError`` if a content
+        control or custom XML is around one of them. Nothing changes then.
         """
-        top, left, height, width = self._span_dimensions(other_tc)
+        try:
+            top, left, height, width = self._span_dimensions(other_tc)
+        except ValueError:
+            # a merged cell without a cell above it
+            raise InvalidSpanError('a cell is merged with one that is not there')
+        self._tbl.check_span(top, left, height, width)
         top_tc = self._tbl.tr_lst[top].tc_at_grid_col(left)
         top_tc._grow_to(width, height)
         return top_tc
@@ -665,7 +806,7 @@ class CT_Tc(CT_BlockContainer):
         tr = self._tr
         idx = tr.tc_lst.index(self)
         preceding_tcs = tr.tc_lst[:idx]
-        return sum(tc.grid_span for tc in preceding_tcs)
+        return tr.grid_before + sum(tc.grid_span for tc in preceding_tcs)
 
     def _grow_to(self, width, height, top_tc=None):
         """
@@ -702,10 +843,7 @@ class CT_Tc(CT_BlockContainer):
         block_items = list(self.iter_block_items())
         if len(block_items) > 1:
             return False
-        p = block_items[0]  # cell must include at least one <w:p> element
-        if len(p.r_lst) == 0:
-            return True
-        return False
+        return not block_items or _is_empty_p(block_items[0])
 
     def _move_content_to(self, other_tc):
         """
@@ -730,8 +868,8 @@ class CT_Tc(CT_BlockContainer):
         The `w:tc` element immediately following this one in this row, or
         |None| if this is the last `w:tc` element in the row.
         """
-        following_tcs = self.xpath('./following-sibling::w:tc')
-        return following_tcs[0] if following_tcs else None
+        tc_lst = self._tr.tc_lst
+        return next(iter(tc_lst[tc_lst.index(self) + 1:]), None)
 
     def _remove(self):
         """
@@ -745,13 +883,8 @@ class CT_Tc(CT_BlockContainer):
         ``<w:p>`` element.
         """
         block_items = list(self.iter_block_items())
-        last_content_elm = block_items[-1]
-        if last_content_elm.tag != qn('w:p'):
-            return
-        p = last_content_elm
-        if len(p.r_lst) > 0:
-            return
-        self.remove(p)
+        if block_items and _is_empty_p(block_items[-1]):
+            self.remove(block_items[-1])
 
     def _span_dimensions(self, other_tc):
         """
@@ -840,12 +973,16 @@ class CT_Tc(CT_BlockContainer):
     @property
     def _tc_below(self):
         """
-        The tc element immediately below this one in its grid column.
+        The tc element immediately below this one in its grid column, or
+        |None| if there is none.
         """
         tr_below = self._tr_below
         if tr_below is None:
             return None
-        return tr_below.tc_at_grid_col(self._grid_col)
+        try:
+            return tr_below.tc_at_grid_col(self._grid_col)
+        except ValueError:
+            return None
 
     @property
     def _tr(self):
@@ -887,6 +1024,14 @@ class CT_Tc(CT_BlockContainer):
         return self._tbl.tr_lst.index(self._tr)
 
 
+def _is_empty_p(block):
+    """
+    Whether *block* is a paragraph with nothing but its properties.
+    """
+    return block.tag == qn('w:p') and all(
+        child.tag == qn('w:pPr') for child in block)
+
+
 class CT_TcBorders(BaseOxmlElement):
     """
     ``<w:tcBorders>`` element, defining table and table cells border properties.
@@ -900,6 +1045,10 @@ class CT_TcBorders(BaseOxmlElement):
     b = ZeroOrOne('w:bottom', successors=_tag_seq[4:])
     r = ZeroOrOne('w:right', successors=_tag_seq[6:])
     del _tag_seq
+
+    def _val_of(self, *tags):
+        border = _find_first(self, *tags)
+        return border.get(qn('w:val')) if border is not None else 'none'
 
     @property
     def top(self):
@@ -916,14 +1065,13 @@ class CT_TcBorders(BaseOxmlElement):
 
     @property
     def left(self):
-        if self.l is None:
-            return 'none'
-        return self.l.val
+        return self._val_of('w:left', 'w:start')
 
     @left.setter
     def left(self, value):
         if value is None:
             value = 'none'
+        _remove_children(self, 'w:start')
         left_val = self.get_or_add_l()
         left_val.val = value
 
@@ -942,14 +1090,13 @@ class CT_TcBorders(BaseOxmlElement):
 
     @property
     def right(self):
-        if self.r is None:
-            return 'none'
-        return self.r.val
+        return self._val_of('w:right', 'w:end')
 
     @right.setter
     def right(self, value):
         if value is None:
             value = 'none'
+        _remove_children(self, 'w:end')
         right_val = self.get_or_add_r()
         right_val.val = value
 

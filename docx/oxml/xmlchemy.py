@@ -336,7 +336,7 @@ class _BaseChildElement(object):
         """
         prop_name = '%s_lst' % self._prop_name
         property_ = property(self._list_getter, None, None)
-        setattr(self._element_cls, prop_name, property_)
+        self._add_to_class(prop_name, property_)
 
     @lazyproperty
     def _add_method_name(self):
