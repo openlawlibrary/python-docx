@@ -23,6 +23,7 @@ from ..xmlchemy import (
 _P = qn('w:p')
 _FLDCHAR = qn('w:fldChar')
 _FLDCHARTYPE = qn('w:fldCharType')
+_FLDSIMPLE = qn('w:fldSimple')
 _RPR, _SYM, _T = qn('w:rPr'), qn('w:sym'), qn('w:t')
 _SOFT_HYPHEN = qn('w:softHyphen')
 _CHARACTERS = {
@@ -293,9 +294,14 @@ class CT_R(BaseOxmlElement):
     @property
     def _paragraph(self):
         """
-        The paragraph of this run, or |None|.
+        The paragraph of this run, or |None|. If the run is in a
+        ``<w:fldSimple>``, that gets the form of a complex field first, so
+        that an edit knows only one kind of field.
         """
-        return next(self.iterancestors(_P), None)
+        p = next(self.iterancestors(_P), None)
+        if p is not None and next(self.iterancestors(_FLDSIMPLE, _P)) is not p:
+            p.expand_simple_fields()
+        return p
 
     @property
     def footnote_reference_ids(self):

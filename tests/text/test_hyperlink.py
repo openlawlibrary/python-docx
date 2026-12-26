@@ -72,8 +72,6 @@ class DescribeHyperlink(object):
         '<w:bdo w:val="ltr">%s</w:bdo>',
         '<w:customXml w:element="e">%s</w:customXml>',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the runs in this element are left out')
     def it_has_the_text_in_other_elements(self, container):
         paragraph = _paragraph(
             '<w:hyperlink w:anchor="a">%s%s</w:hyperlink>'
@@ -183,8 +181,6 @@ class DescribeParagraph_text(object):
         '<w:hyperlink w:anchor="a"><w:fldSimple w:instr=" PAGE ">%s'
         '</w:fldSimple></w:hyperlink>',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the runs in this element are left out')
     def it_has_the_text_in_other_elements(self, container):
         paragraph = _paragraph(_run('a') + container % _run('b'))
         assert paragraph.text == 'ab'

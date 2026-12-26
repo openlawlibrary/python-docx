@@ -278,7 +278,7 @@ class Document(ElementProxy):
 
     def flatten_fields(self):
         """
-        Replace each complex field with the text it shows, such as a page number or a
+        Replace each field with the text it shows, such as a page number or a
         table of contents. Word does not update that text any more. That is
         what *force* of an edit does in one paragraph. Call it before edits of
         a document that will not be saved. A field without an end stays, and
