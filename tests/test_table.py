@@ -82,9 +82,6 @@ class DescribeTable(object):
         table, expected_value = autofit_get_fixture
         assert table.autofit is expected_value
 
-    @pytest.mark.fails_for(
-        cases=['autofit_set_fixture0', 'autofit_set_fixture3'], raises=AssertionError,
-        reason='a change of autofit changes the cell widths')
     def it_can_change_its_autofit_setting(self, autofit_set_fixture):
         table, new_value, expected_xml = autofit_set_fixture
         table.autofit = new_value
