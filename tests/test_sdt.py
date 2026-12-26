@@ -50,6 +50,41 @@ class DescribeContentControl(object):
         assert (len(table.rows), len(table.columns)) == (2, 3)
         assert [column.width.twips for column in table.columns] == [3000] * 3
 
+    @pytest.mark.xfail(
+        raises=AssertionError, reason='the paragraphs have no line break')
+    def it_has_each_of_its_paragraphs_on_a_line(self):
+        control = Document().add_sdt('a')
+        for text in ('one', '', 'two'):
+            control.add_paragraph(text)
+        assert control.text == 'one\n\ntwo'
+
+    @pytest.mark.xfail(
+        raises=AssertionError, reason='the paragraphs have no line break')
+    def it_has_the_paragraphs_of_a_control_in_it_on_lines(self):
+        control = Document().add_sdt('outer')
+        control.add_paragraph('one')
+        inner = control.add_sdt('inner')
+        inner.add_paragraph('two')
+        inner.add_paragraph('three')
+        control.add_paragraph('four')
+        assert control.text == 'one\ntwo\nthree\nfour'
+
+    @pytest.mark.xfail(
+        raises=AssertionError, reason='the paragraphs have no line break')
+    def it_has_the_text_of_each_table_cell_on_a_line(self):
+        control = Document().add_sdt('a')
+        control.add_paragraph('one')
+        table = control.add_table(rows=1, cols=2, width=Twips(9000))
+        table.cell(0, 0).text = 'two'
+        table.cell(0, 1).text = 'three'
+        assert control.text == 'one\ntwo\nthree'
+
+    def but_it_is_empty_with_only_empty_paragraphs(self):
+        control = Document().add_sdt('a')
+        control.add_paragraph('')
+        control.add_paragraph('')
+        assert control.is_empty is True
+
     def it_can_have_a_paragraph_with_a_style(self):
         control = Document().add_sdt('a')
         control.add_paragraph('x', style='Heading 1')
