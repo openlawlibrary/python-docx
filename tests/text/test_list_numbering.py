@@ -233,8 +233,6 @@ class DescribeListLabel(object):
             ['%s %%1.' % numFmt], [0], starts=[2000000000])
         assert _labels(document) == ['2000000000.\t']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an item without a definition has no label')
     def it_is_a_decimal_number_if_the_list_is_not_defined(self):
         # Word shows this, and adds such a list when it saves the document:
         # each level is decimal and 0.5 inch further, and each list counts
@@ -331,27 +329,18 @@ class DescribeListLabel(object):
 
     # known bugs -----------------------------------------------------
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='only "space" is known; any other value gives no suffix')
     def it_ends_with_a_tab_if_the_level_says_so(self):
         document = _document_with_list(
             ['decimal %1. <w:suff w:val="tab"/>'], [0])
         assert _labels(document) == ['1.\t']
 
     @pytest.mark.parametrize('start, expected', [(2, '\u2020'), (5, '**')])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_knows_the_chicago_format(self, start, expected):
         document = _document_with_list(['chicago %1'], [0], starts=[start])
         assert _labels(document) == [expected + '\t']
 
     @pytest.mark.parametrize('numFmt', [
         'ordinal', 'cardinalText', 'ordinalText', 'numberInDash', 'hex'])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_for_the_other_number_formats(self, numFmt):
         document = _document_with_list(
             [numFmt + ' %1', 'decimal %2', 'decimal %1.%3'], [0, 1, 2])
@@ -363,17 +352,12 @@ class DescribeListLabel(object):
 
     # Word shows these; ECMA-376 and Aspose show a number for some
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='it shows the start number of the level below')
     def it_is_None_for_a_level_that_shows_a_level_below_it(self):
         document = _document_with_list(
             ['decimal %1.', 'decimal %1.%2.%3'], [0, 1])
         assert _labels(document) == ['1.\t', None]
 
     @pytest.mark.parametrize('ilvl', ['', '<w:ilvl w:val="0"/>'])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_for_a_style_that_the_list_ties_to_another_level(self, ilvl):
         # Word shows no number for "SubItem"
         document = _document_with_list([
@@ -399,9 +383,6 @@ class DescribeListLabel(object):
         _add_paragraph(document, _pStyle('Item') + _numPr(0))
         assert _labels(document) == ['1.\t']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_is_a_decimal_number_without_a_numbering_part(self):
         document = _document_without_numbering()
         _add_paragraph(document, _numPr(0, 1))
@@ -415,9 +396,6 @@ class DescribeListLabel(object):
                         if 'numbering' in part.partname]
 
     @pytest.mark.parametrize('has_type', [True, False])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_uses_the_list_of_the_default_style_for_a_missing_style(
             self, has_type):
         document = _document_with_list(['decimal %1.'], [])
@@ -431,9 +409,6 @@ class DescribeListLabel(object):
         assert document.paragraphs[0].style.name == 'Normal'
         assert document.paragraphs[0].norm_left_indent is not None
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_uses_the_list_of_the_default_style_beside_a_style_without_id(self):
         document = _document_with_list(['decimal %1.'], [])
         document.styles['Normal'].element.get_or_add_pPr().append(
@@ -450,9 +425,6 @@ class DescribeListLabel(object):
         _add_paragraph(document, '')
         assert _labels(document) == [None]
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_for_a_custom_number_format(self):
         # as Word writes it for "001, 002, ..."
         document = _document_with_list(['decimal %1.'], [0])
@@ -473,8 +445,6 @@ class DescribeListLabel(object):
         assert _labels(document) == [None, 'a.a\t']
 
     @pytest.mark.parametrize('has_pPr', [False, True])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only a style that the paragraph names is read')
     def it_uses_the_list_of_the_default_style(self, has_pPr):
         document = _document_with_list(OUTLINE, [])
         for child in _parse(_numPr(1)):
@@ -485,9 +455,6 @@ class DescribeListLabel(object):
         assert paragraph.number == '(a)\t'
 
     @pytest.mark.parametrize('place', ['header', 'footnote', 'endnote'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='only the document part leads to the numbering part')
     def it_numbers_the_items_in_a_header_or_a_note(self, place):
         # they do not continue the count of the body
         document = _document_with_list(['decimal %1.'], [0])
@@ -577,8 +544,6 @@ class DescribeListLevel(object):
 
     # known bugs -----------------------------------------------------
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='only a style that the paragraph names is read')
     def it_comes_from_the_default_style(self):
         document = _document_with_list(self.LEVELS, [])
         for child in _parse(_numPr(1)):
@@ -587,9 +552,6 @@ class DescribeListLevel(object):
         assert paragraph.lvl_from_style_props.ilvl == 1
 
     @pytest.mark.parametrize('place', ['header', 'footnote', 'endnote'])
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='only the document part leads to the numbering part')
     def it_is_known_in_a_header_or_a_note(self, place):
         document = _document_with_list(self.LEVELS, [])
         paragraph = _add_item_in(document, place, 1)
@@ -690,9 +652,6 @@ class DescribeListItem_methods(object):
         # a |Paragraph| keeps the number that it read, so get them again
         assert _labels(document)[-2:] == ['2.\t', '3.\t']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='only a list that the paragraph before names itself is found')
     def it_continues_the_list_that_an_item_has_from_its_style(self):
         document = _document_with_list(['decimal %1.'], [])
         _add_style(document, 'Item', _numPr(0))
@@ -700,8 +659,6 @@ class DescribeListItem_methods(object):
         document.add_paragraph('x', style='Item', prev_p=previous, ilvl=0)
         assert _labels(document) == ['1.\t', '2.\t']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the new item gets a list of its own')
     def it_inserts_an_item_in_a_list_that_is_from_a_style(self):
         document = _document_with_list(['decimal %1.'], [])
         _add_style(document, 'Item', _numPr(0))
@@ -715,9 +672,6 @@ class DescribeListItem_methods(object):
         '',
         '<w:numPr><w:ilvl w:val="2"/></w:numPr>',
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, AttributeError),
-        reason='the style itself has no w:numPr')
     def it_adds_an_item_in_a_style_based_on_that_of_the_list(self, pPr):
         document = _document_with_list(OUTLINE, [])
         _add_style(document, 'Item', _numPr(0))
@@ -726,9 +680,6 @@ class DescribeListItem_methods(object):
         assert paragraph.number == '(a)\t'
         assert paragraph.lvl_from_para_props.ilvl == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the new list has only the levels of the definition')
     def it_keeps_the_levels_of_the_w_num_in_a_new_list(self):
         document = _document_with_list(['decimal %1.'], [], overrides=(
             '<w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:start w:val="5"/>'
@@ -740,16 +691,12 @@ class DescribeListItem_methods(object):
         document.add_paragraph('x', style='Item', ilvl=0)
         assert _labels(document) == ['A)\t', 'B)\t', 'A)\t']
 
-    @pytest.mark.xfail(
-        raises=KeyError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_for_a_new_list_like_one_that_is_not_defined(self):
         document = _document_with_list(['decimal %1.'], [])
         paragraph = _add_paragraph(document, _numPr(0, 98))
         with pytest.raises(NotImplementedError, match='does not define'):
             paragraph.set_li_lvl(document.styles, None, 0)
 
-    @pytest.mark.xfail(raises=AttributeError, reason='it needs a <w:pPr>')
     def it_changes_nothing_for_a_paragraph_without_a_list(self):
         document = Document()
         paragraph = document.add_paragraph('x')
@@ -855,9 +802,6 @@ class DescribeListIndent(object):
         assert paragraph.norm_left_indent.inches == expected
 
     @pytest.mark.parametrize('place', ['header', 'footnote', 'endnote'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='only the document part leads to the numbering part')
     def it_gets_the_indents_of_its_level_in_a_header_or_a_note(self, place):
         document = _document_with_list(['decimal %1. ' + _pPr_with(
             '<w:ind w:left="1440" w:hanging="360"/>')], [])
@@ -868,7 +812,6 @@ class DescribeListIndent(object):
         ('<w:ind w:start="1440" w:hanging="360"/>', ''),
         ('<w:ind w:left="720" w:hanging="360"/>', '<w:ind w:start="1440"/>'),
     ])
-    @pytest.mark.xfail(raises=AssertionError, reason='only w:left is read')
     def it_reads_a_left_indent_that_is_written_as_start(self, level, own):
         # 17.3.1.12; Aspose shows 0.75 for both
         document = _document_with_list(
@@ -876,7 +819,6 @@ class DescribeListIndent(object):
         paragraph = _add_paragraph(document, _numPr(0) + own)
         assert paragraph.norm_left_indent.inches == 0.75
 
-    @pytest.mark.xfail(raises=AssertionError, reason='a bar is used like a tab stop')
     def it_skips_a_bar(self):
         # a bar is a line in the paragraph, not a tab stop (17.18.84)
         paragraph = Document().add_paragraph('\tx')

@@ -390,7 +390,8 @@ class CT_Styles(BaseOxmlElement):
             for style in self._iter_styles():
                 if style.default:
                     # spec calls for last default in document order
-                    defaults[style.type] = style
+                    # without w:type it is a paragraph style (17.7.4.17)
+                    defaults[style.type or WD_STYLE_TYPE.PARAGRAPH] = style
         return defaults.get(style_type)
 
     def get_by_id(self, styleId):

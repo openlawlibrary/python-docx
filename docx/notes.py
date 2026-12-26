@@ -8,6 +8,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 
 from itertools import count
 
+from .oxml.notes import iter_note_references
 from .blkcntnr import BlockItemContainer
 from .shared import Parented
 
@@ -23,6 +24,9 @@ class Notes(Parented):
     leave a deleted note in the part, so the notes come from the references.
     The part also has the separators, which are not notes.
     """
+
+    #: "footnote" or "endnote".
+    _kind = None
 
     #: The class of each note.
     _note_cls = None
@@ -49,7 +53,10 @@ class Notes(Parented):
         notes = {}
         for note in self._element.note_lst:
             notes.setdefault(note.id, note)
-        for reference_id in self._reference_marks:
+        document = self._document
+        references = iter_note_references(
+            document.element.body, document.settings.element, self._kind)
+        for reference_id in dict.fromkeys(ref.id for ref, _, _ in references):
             if reference_id in notes:
                 yield self._note_cls(notes[reference_id], self)
 
@@ -62,11 +69,6 @@ class Notes(Parented):
     @property
     def _document(self):
         return self.part.package.main_document_part.document
-
-    @property
-    def _reference_marks(self):
-        """The mark of each note that the text refers to, by its id."""
-        raise NotImplementedError
 
     def add_note(self, reference):
         """

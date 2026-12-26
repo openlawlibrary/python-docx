@@ -218,9 +218,6 @@ class DescribeParagraph(object):
         paragraph.number = None
         assert paragraph.number == '2.'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_each_time_for_a_number_that_is_not_supported(self, request):
         method_mock(request, CT_P, 'number', side_effect=NotImplementedError)
         paragraph = Document().add_paragraph('x')
