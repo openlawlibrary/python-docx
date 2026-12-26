@@ -81,8 +81,6 @@ class DescribeSymbol(object):
         assert _paragraph(_symbol(font, char)).text == expected
 
     @pytest.mark.parametrize('sym', ['<w:sym/>', '<w:sym w:font="Symbol"/>'])
-    @pytest.mark.xfail(
-        raises=(AttributeError, TypeError), reason='w:char is taken as required')
     def it_can_have_no_code(self, sym):
         # w:char is optional in CT_Sym
         paragraph = _paragraph(_run('a') + '<w:r>%s</w:r>' % sym)
