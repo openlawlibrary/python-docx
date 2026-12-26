@@ -12,6 +12,10 @@ from .xmlchemy import BaseOxmlElement, ZeroOrOne, ZeroOrMore
 from .ns import nsmap, qn
 from .shared import DELETED
 
+_P = qn('w:p')
+_R = qn('w:r')
+
+
 class CT_SdtBase(BaseOxmlElement):
     """
     ``<w:sdt>`` structured document tag element (content control)
@@ -92,10 +96,26 @@ class CT_SdtContentBase(CT_BlockContainer):
         """
         Generate the runs, with tracked changes read as accepted.
         """
-        def walk(el):
-            for child in el:
-                if child.tag == qn('w:r'):
-                    yield child
-                elif child.tag not in DELETED:
-                    yield from walk(child)
-        yield from walk(self)
+        return _iter_shown(self, _R)
+
+    @property
+    def runs_of_lines(self):
+        """
+        A list with the runs of each paragraph, also of those in a table or
+        in another control. A control in a paragraph has one such list.
+        """
+        lines = [list(_iter_shown(p, _R)) for p in _iter_shown(self, _P)]
+        return lines or [list(self.iter_runs())]
+
+
+def _iter_shown(element, tag):
+    """
+    Generate the outermost elements in *element* with the *tag*, without those
+    that were deleted or moved away. What is in a run, such as a text box, is
+    not text of the control.
+    """
+    for child in element:
+        if child.tag == tag:
+            yield child
+        elif child.tag != _R and child.tag not in DELETED:
+            yield from _iter_shown(child, tag)

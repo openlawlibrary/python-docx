@@ -45,7 +45,7 @@ class SdtBase(ElementProxy):
 
     @property
     def is_empty(self):
-        return self._element.shows_placeholder or not self._content.text
+        return self._element.shows_placeholder or not self._content.has_text
 
     @property
     def name(self):
@@ -74,6 +74,9 @@ class SdtBase(ElementProxy):
 
     @property
     def text(self):
+        """
+        The text of this control, with a line break between paragraphs.
+        """
         return self._content.text
 
 class SdtPr(ElementProxy):
@@ -110,8 +113,11 @@ class _SdtContentBase(BlockItemContainer):
         clear_runs(self._element)
 
     @property
+    def has_text(self):
+        return any(r.text for r in self._element.iter_runs())
+
+    @property
     def text(self):
-        text = ''
-        for r in self._element.iter_runs():
-            text += r.text
-        return text
+        return '\n'.join(
+            ''.join(r.text for r in runs)
+            for runs in self._element.runs_of_lines)

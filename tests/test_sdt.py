@@ -50,16 +50,12 @@ class DescribeContentControl(object):
         assert (len(table.rows), len(table.columns)) == (2, 3)
         assert [column.width.twips for column in table.columns] == [3000] * 3
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the paragraphs have no line break')
     def it_has_each_of_its_paragraphs_on_a_line(self):
         control = Document().add_sdt('a')
         for text in ('one', '', 'two'):
             control.add_paragraph(text)
         assert control.text == 'one\n\ntwo'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the paragraphs have no line break')
     def it_has_the_paragraphs_of_a_control_in_it_on_lines(self):
         control = Document().add_sdt('outer')
         control.add_paragraph('one')
@@ -69,8 +65,6 @@ class DescribeContentControl(object):
         control.add_paragraph('four')
         assert control.text == 'one\ntwo\nthree\nfour'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the paragraphs have no line break')
     def it_has_the_text_of_each_table_cell_on_a_line(self):
         control = Document().add_sdt('a')
         control.add_paragraph('one')
