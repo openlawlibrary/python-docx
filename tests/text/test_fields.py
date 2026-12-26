@@ -272,7 +272,7 @@ class DescribeSdt_WithAField(object):
                 _text('Two') + _E)))
         control = document.sdts['x']
         control.clear_content()
-        assert control.text == ''
+        assert control.is_empty is True
         assert next(document.element.iter(qn('w:fldChar')), None) is None
 
     def but_it_cannot_be_cleared_with_a_part_of_a_field(self):
