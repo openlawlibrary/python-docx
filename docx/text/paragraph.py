@@ -218,8 +218,7 @@ class Paragraph(Parented, BookmarkParent):
             rPr = r.get_or_add_rPr()
             apply_run_formatting(rPr, style, bold, italic)
 
-            t = r._add_t()
-            t.text = text
+            r.text = text
 
         self._p._insert_sdt(sdt)
         return SdtBase(sdt, self)
@@ -288,7 +287,7 @@ class Paragraph(Parented, BookmarkParent):
         Sequence of |Hyperlink| instances corresponding to the <w:hyperlink>
         elements in this paragraph.
         """
-        return [Hyperlink(h, self) for h in self._p.hyperlink_lst]
+        return [Hyperlink(h, self) for h in self._p.shown_hyperlinks]
 
     def insert_paragraph_before(self, text=None, style=None, ilvl=None):
         """
@@ -727,10 +726,11 @@ class Paragraph(Parented, BookmarkParent):
     @property
     def sdts(self):
         """
-        Returns list of inline content controls for this paragraph.
+        List of the inline content controls of this paragraph. A control in
+        another control is in the `sdts` of that one.
         """
         from ..sdt import SdtBase
-        return [SdtBase(sdt, self) for sdt in self._element.sdt_lst]
+        return [SdtBase(sdt, self) for sdt in self._p.shown_sdts]
 
     def _find_containing_section(self, document):
         """

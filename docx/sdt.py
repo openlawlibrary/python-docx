@@ -31,7 +31,8 @@ class SdtBase(ElementProxy):
     @property
     def _content(self):
         if self.__content is None:
-            self.__content =_SdtContentBase(self._element.sdtContent, self)
+            self.__content = _SdtContentBase(
+                self._element.get_or_add_sdtContent(), self)
         return self.__content
 
     def clear_content(self):
@@ -43,12 +44,11 @@ class SdtBase(ElementProxy):
 
     @property
     def is_empty(self):
-        return any((self.properties.active_placeholder,
-                    not self._content.text))
+        return self._element.shows_placeholder or not self._content.text
 
     @property
     def name(self):
-        return self.properties.tag
+        return self._element.name
 
     def add_sdt(self, tag_name):
         return self._content.add_sdt(tag_name)
@@ -85,11 +85,12 @@ class SdtPr(ElementProxy):
 
     @property
     def tag(self):
-        return self._element.name
+        return None if self._element is None else self._element.name
 
     @property
     def active_placeholder(self):
-        return self._element.active_placeholder is not None
+        return self._element is not None and (
+            self._element.getparent().shows_placeholder)
 
 class _SdtContentBase(BlockItemContainer):
     """
