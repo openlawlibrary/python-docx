@@ -172,7 +172,6 @@ class DescribeParagraphEditing_Numbered(object):
         with pytest.raises(ValueError):
             paragraph.remove_text(0, 4)
 
-    @pytest.mark.xfail(raises=AssertionError, reason='the reason is not clear')
     @pytest.mark.parametrize('text', ['abc', ''])
     def it_says_that_a_position_does_not_count_the_number(self, text):
         paragraph = _document_with_list(text).paragraphs[0]
@@ -262,7 +261,6 @@ class DescribeParagraphEditing_Structure(object):
             paragraph.remove_text(start, end)
         assert paragraph.text == 'ab'
 
-    @pytest.mark.xfail(raises=AssertionError, reason='the reason is not clear')
     @pytest.mark.parametrize('edit, message', [
         (lambda p: p.remove_text(1, 1), 'the range 1 to 1 is empty'),
         (lambda p: p.remove_text(2, 1), 'the range 2 to 1 is empty'),

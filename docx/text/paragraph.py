@@ -329,7 +329,11 @@ class Paragraph(Parented, BookmarkParent):
 
         """
         for position in positions:
-            self._check_position(position, 1, len(self.run_text) - 1)
+            self._check_position(position)
+            if position in (0, len(self.run_text)):
+                raise ValueError(
+                    'a split at position %d leaves no text in a part'
+                    % position)
         self._check_can_split_at(positions, force)
         paras = [self]
         # from the last, so that the positions before it stay the same
@@ -338,11 +342,12 @@ class Paragraph(Parented, BookmarkParent):
         self._forget_list_items()
         return paras
 
-    @staticmethod
-    def _check_position(position, first, last):
-        if not first <= position <= last:
-            raise ValueError('position %d is not in the range %d to %d' % (
-                position, first, last))
+    def _check_position(self, position):
+        length = len(self.run_text)
+        if not 0 <= position <= length:
+            raise ValueError(
+                'position %d is not in run_text, which has %d characters and '
+                'does not have the list number' % (position, length))
 
     def _check_can_split_at(self, positions, force):
         """
@@ -387,10 +392,11 @@ class Paragraph(Parented, BookmarkParent):
         a symbol, which becomes plain text with *force*. See ``replace_text``
         for the text of a field or a content control.
         """
-        length = len(self.run_text)
-        end = length if end == -1 else end
-        self._check_position(start, 0, length - 1)
-        self._check_position(end, start + 1, length)
+        end = len(self.run_text) if end == -1 else end
+        self._check_position(start)
+        self._check_position(end)
+        if end <= start:
+            raise ValueError('the range %d to %d is empty' % (start, end))
         self._p.allow_edit_at((start, end), force)
         self._p.replace_ranges([(start, end, '')], force)
         return self
@@ -647,7 +653,7 @@ class Paragraph(Parented, BookmarkParent):
         """
         if not new_text:
             return self
-        self._check_position(position, 0, len(self.run_text))
+        self._check_position(position)
         self._p.expand_simple_fields()
         self._p.allow_edit_at((position,), force)
         target = self._p.run_to_insert(position)
