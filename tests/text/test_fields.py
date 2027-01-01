@@ -420,7 +420,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
             lambda p: p.runs[4].add_text('x'), 'abcdxe', id='add_text'),
     ]
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     @pytest.mark.parametrize('field', KEPT)
     @pytest.mark.parametrize('edit, expected', EDITS)
     def it_edits_the_text_and_keeps_the_field(self, edit, expected, field):
@@ -440,21 +439,18 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
             edit(paragraph)
         assert paragraph._p.xml == before
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_edits_the_short_form_of_a_locked_field(self):
         paragraph = _p(_text('a') + _simple(_text('bcd')).replace(
             '<w:fldSimple', '<w:fldSimple' + _LOCKED))
         paragraph.replace_text('c', 'x')
         assert paragraph.run_text == 'abxd'
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_reads_a_code_that_is_in_several_runs(self):
         paragraph = _p(
             _B + _code(' HYPER') + _code('LINK "a"') + _S + _text('bcd') + _E)
         paragraph.replace_text('c', 'x')
         assert paragraph.run_text == 'bxd'
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_edits_a_link_around_a_field_that_word_updates(self):
         paragraph = _p(_field(
             'HYPERLINK \\l "x"',
@@ -470,7 +466,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
         assert paragraph.run_text == 'Name x78'
         assert len(self._marks(paragraph)) == 8
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     @pytest.mark.parametrize('outer', [('HYPERLINK "a"',), ('REF x', _LOCKED)])
     def it_edits_a_link_inside_another_field_that_keeps_its_text(self, outer):
         inner = _field('HYPERLINK "b"', _text('cd'))
@@ -483,7 +478,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
         paragraph.replace_text('a', 'y')
         assert paragraph.run_text == 'ybxd'
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_inserts_text_beside_a_field_in_a_link_into_the_link(self):
         paragraph = _p(_field(
             'HYPERLINK "a"', _field('REF x', _text('b')) + _text('cd')))
@@ -492,7 +486,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
         paragraph.replace_text('x', 'y')  # it is not in the other field
         assert len(self._marks(paragraph)) == 8
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_stays_in_a_run_that_gets_another_text(self):
         paragraph = _p(
             '<w:r><w:fldChar w:fldCharType="begin"/>'
@@ -509,7 +502,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
         paragraph = self._paragraph(('REF x', ' w:fldLock="%s"' % value))
         assert paragraph.text == 'abcde'
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_edits_a_link_in_a_later_paragraph_of_a_table_of_contents(self):
         # like the plain text there: only the field of the paragraph is known
         first, second = _add(
@@ -529,7 +521,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
             paragraph.insert_text(1, 'x')
         assert paragraph.run_text == 'bcd'
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_can_clear_one_of_its_runs(self):
         paragraph = _p(_field('HYPERLINK "a"', _text('bc') + _text('d')))
         paragraph.runs[3].clear()
@@ -654,8 +645,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
         assert paragraph.run_text == 'x bcd y'
         assert self._marks(paragraph) == []
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='two fields count as one')
     def but_it_is_an_error_if_two_fields_go_and_new_text_has_their_text(self):
         paragraph = _p(
             _text('x') + _field('HYPERLINK "a"', _text('One'))
@@ -664,7 +653,6 @@ class DescribeParagraph_WithAFieldThatKeepsItsText(object):
             paragraph.replace_text('xOneTwoy', 'One and Two')
         assert len(self._marks(paragraph)) == 8
 
-    @pytest.mark.xfail(raises=ValueError, reason='every field rejects edits')
     def it_can_lose_a_field_in_it_with_all_the_text_of_that(self):
         link = _field(
             'HYPERLINK \\l "x"',

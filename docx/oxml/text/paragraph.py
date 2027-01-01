@@ -5,7 +5,7 @@ Custom element classes related to paragraphs (CT_P).
 """
 from bisect import bisect_left, bisect_right
 from copy import deepcopy
-from itertools import takewhile
+from itertools import count, takewhile
 
 from .run import (
     changed_characters, shows_content, shows_nothing, surrounded_hyphens)
@@ -60,10 +60,12 @@ _BREAKS = (qn('w:br'), qn('w:cr'))
 _FLDCHAR = qn('w:fldChar')
 _FLDCHARTYPE = qn('w:fldCharType')
 _FLDSIMPLE = qn('w:fldSimple')
+_INSTRTEXT = qn('w:instrText')
 #: Why an edit of the result of a field is an error.
 IN_FIELD = (
-    'the edit is inside a field, so Word would undo it: use flatten_fields() '
-    'of the document, or force=True if the method has it')
+    'the edit is inside a field, so Word would undo it or the field would be '
+    'cut: use flatten_fields() of the document, or force=True if the method '
+    'has it')
 
 
 class CT_P(BaseOxmlElement):
@@ -95,30 +97,42 @@ class CT_P(BaseOxmlElement):
     def field_states(self):
         """
         The place of the runs and their children in the complex fields of this
-        paragraph: a dict of ``(is_hidden, depth)`` by element. *depth* is the
-        number of fields open after the element. The part of a field from
-        ``begin`` to ``separate``, or to ``end`` when it has no ``separate``,
-        is hidden, but not the properties of its runs, because a run can have
-        shown text too. The dict is empty if there are no fields. A field can start
-        outside another element, such as a hyperlink, and end in it. The end
-        of a field that starts in an earlier paragraph does not count.
+        paragraph: a dict of ``(is_hidden, fields, is_updated)`` by element.
+        *fields* has the numbers of the fields that are open after the element,
+        outermost first. *is_updated* says that Word would undo a change of the
+        text there, in any of them: see ``CT_FldChar.keeps_result``. The part
+        of a field from ``begin`` to ``separate``, or to ``end`` when it has no
+        ``separate``, is hidden, but not the properties of its runs, because a
+        run can have shown text too. The dict is empty if there are no fields.
+        A field can start outside another element, such as a hyperlink, and end
+        in it. The end of a field that starts in an earlier paragraph does not
+        count.
         """
         states = self._field_states
         if states is None:
             states = self._field_states = {}
-            in_code = []  # of each open field, innermost last
+            fields = []  # the open fields, innermost last
+            numbers = count()
+            state = (False, (), False)
             for r in self.all_runs if self.has_fields else ():
                 for child in r:
                     type_ = _mark_type(child)
                     if type_ == 'begin':
-                        in_code.append(True)
-                    elif type_ == 'separate' and in_code:
-                        in_code[-1] = False
-                    elif type_ == 'end' and in_code:
-                        in_code.pop()
+                        fields.append(_OpenField(child, next(numbers)))
+                    elif type_ == 'separate' and fields:
+                        fields[-1].start_result()
+                    elif type_ == 'end' and fields:
+                        fields.pop()
+                    elif child.tag == _INSTRTEXT and fields:
+                        fields[-1].code += child.text or ''
+                    if type_:
+                        state = (
+                            any(field.in_code for field in fields),
+                            tuple(field.number for field in fields),
+                            any(field.is_updated for field in fields))
                     states[child] = (
-                        child.tag != _RPR and True in in_code, len(in_code))
-                states[r] = True in in_code, len(in_code)
+                        (False,) + state[1:] if child.tag == _RPR else state)
+                states[r] = state
         return states
 
     def _insert_bookmarkStart(self, bookmarkStart):
@@ -434,10 +448,10 @@ class CT_P(BaseOxmlElement):
         characters that change.
         """
         self.expand_simple_fields()
-        ranges, contents, changes = self._changes_for(ranges)
-        if self.is_field_cut(contents, changes):
+        ranges, contents, changes, cuts_field = self._changes_for(ranges)
+        if cuts_field or self.is_field_cut(contents, changes):
             allow_edit(force, True, IN_FIELD, self.flatten_fields)
-            ranges, contents, changes = self._changes_for(ranges)
+            ranges, contents, changes, _ = self._changes_for(ranges)
         for r, content, start in _changed_runs(contents, changes):
             unlink_controls(linked_controls(r), force)
         return ranges, contents, changes
@@ -448,93 +462,106 @@ class CT_P(BaseOxmlElement):
         ranges = [
             (start, end, new_text) for start, end, new_text in ranges
             if start not in in_symbols and end not in in_symbols]
-        return ranges, contents, changed_characters(
+        changes, cuts_field = changed_characters(
             [item for _, content in contents for item in content], ranges,
             self.field_states)
+        return ranges, contents, changes, cuts_field
 
     def is_field_cut(self, contents, changes):
         """
-        Whether *changes* are to a part of the result of a field. The next
-        update of the field would undo them. A field that loses all its text
+        Whether *changes* are to a part of the result of a field that Word
+        updates, which would undo them. A field that loses all its text
         goes as a whole, so that is no such change, unless it still shows
         something, such as a picture, or goes on in another paragraph.
         """
         states = self.field_states
         if not states:
             return False
-        # the positions of the text of each outer field, and None for what
-        # else it shows
+        # the positions of the text of each outer one of these fields, and
+        # None for what else it shows
         fields = []
-        end = depth = 0
+        end = 0
+        is_updated = False
         for child, text in (item for _, content in contents for item in content):
             start, end = end, end + len(text)
-            before, depth = depth, states[child][1]
-            if depth and not before:
+            before, is_updated = is_updated, states[child][2]
+            if is_updated and not before:
                 fields.append([])
-            if depth:
+            if is_updated:
                 fields[-1].extend(range(start, end))
                 if not text and shows_content(child) and not states[child][0]:
                     fields[-1].append(None)
-        if depth:
+        if is_updated:
             fields[-1].append(None)
         return any(
             any(position in changes for position in field)
             and any(changes.get(position, True) for position in field)
             for field in fields)
 
-    def check_can_change(self, r, changes):
+    def changes_in_run(self, r, text):
         """
-        Raise |ValueError| if *changes*, by position in the text of the run
-        *r*, are to a part of the result of a field. This is for an edit that
-        has no *force*.
+        Return the new text for the position of each character of the run *r*
+        that changes when it gets *text*. Raise |ValueError| if that changes a
+        part of the result of a field that Word updates, or cuts a field. This
+        is for an edit that has no *force*.
         """
-        if not self._is_in_field(r):
-            return
         contents = [(run, list(run.iter_text())) for run in self.all_runs]
         start = sum(
             len(run.text) for run in takewhile(
                 lambda run: run is not r, self.all_runs))
-        if self.is_field_cut(contents, {
-                start + position: text for position, text in changes.items()}):
+        changes, cuts_field = changed_characters(
+            [item for _, content in contents for item in content],
+            [(start, start + len(r.text), text)], self.field_states)
+        if cuts_field or self.is_field_cut(contents, changes):
             raise ValueError(IN_FIELD)
+        return {
+            position - start: new_text
+            for position, new_text in changes.items()}
 
     def check_can_add(self, r, child=None):
         """
         Raise |ValueError| if the run *r* cannot get new content before its
-        *child*, or at its end if that is |None|: a field that shows something
-        is there. A field that shows nothing can get its result, and one
-        without an end can still be in the making.
+        *child*, or at its end if that is |None|: a field that Word updates
+        and that shows something is there. A field that shows nothing can get
+        its result, and one without an end can still be in the making.
         """
-        if not self._is_in_field(r):
+        if not self.is_in_field(r):
             return
         for field in self._outer_fields():
-            if field.is_whole and (
-                    child in field.children[1:] if child is not None
-                    else r in field.runs):
-                is_hidden = child is None and self.field_states[r][0]
-                if is_hidden or field.shown:
+            if child is None:
+                before = r if r in field.runs else None
+            else:
+                before = dict(zip(field.children[1:], field.children)).get(
+                    child)
+            if field.is_whole and before is not None:
+                is_hidden, _, is_updated = self.field_states[before]
+                if is_updated and (
+                        field.shown or child is None and is_hidden):
                     raise ValueError(IN_FIELD)
 
     def clear_runs(self, runs):
         """
         Remove the content of *runs*, but not their formatting. A field goes
-        if it loses all that it shows. Raise |ValueError| if the runs have
-        another part of a field.
+        if it loses all that it shows, unless it is inside another field.
+        Raise |ValueError| if the runs have another part of a field, other
+        than text that Word keeps.
         """
         cleared = {
             child for r in runs for child in r if child.tag != _RPR}
         removed = set(cleared)
-        if any(self._is_in_field(r) for r in runs):
+        if any(self.is_in_field(r) for r in runs):
             marks = {child for child in cleared if _mark_type(child)}
             for field in self._outer_fields():
                 marks.difference_update(field.children)
-                if all(child not in cleared or shows_nothing(child)
-                        for child in field.children):
-                    continue
-                if not field.is_whole or not cleared.issuperset(
+                lost = [
+                    child for child in field.children
+                    if child in cleared and not shows_nothing(child)]
+                if field.is_whole and cleared.issuperset(
                         field.shown or field.children):
+                    removed.update(field.children)
+                elif any(_mark_type(child) or self.field_states[child][2]
+                        for child in lost):
                     raise ValueError(IN_FIELD)
-                removed.update(field.children)
             if marks:
                 raise ValueError(IN_FIELD)
         emptied = {child.getparent() for child in removed}.difference(runs)
@@ -542,14 +569,14 @@ class CT_P(BaseOxmlElement):
         for r in emptied:
             self.remove_if_empty(r)
 
-    def _is_in_field(self, r):
+    def is_in_field(self, r):
         """
         Whether the run *r* has a mark of a field or is in one. A run that is
         not read, such as a deleted one, is not.
         """
         states = self.field_states
         return r in states and (
-            states[r][1] > 0 or r.find(_FLDCHAR) is not None)
+            bool(states[r][1]) or r.find(_FLDCHAR) is not None)
 
     def _outer_fields(self):
         """
@@ -560,15 +587,15 @@ class CT_P(BaseOxmlElement):
         field = None
         for r in self.all_runs if states else ():
             for child in r:
-                is_hidden, depth = states[child]
-                if field is None and depth:
+                is_hidden, open_fields, _ = states[child]
+                if field is None and open_fields:
                     field = _OuterField()
                 if field is not None:
                     if child.tag != _RPR:
                         field.children.append(child)
                     if not is_hidden and shows_content(child):
                         field.shown.append(child)
-                    if not depth:
+                    if not open_fields:
                         field.is_whole = True
                         yield field
                         field = None
@@ -628,28 +655,35 @@ class CT_P(BaseOxmlElement):
 
     def run_to_insert(self, position):
         """
-        Return ``(run, offset, is_in_field)`` for an insert at *position* in
-        the text, or |None| if there is no run. Text between two runs goes to the first
-        one, but outside a field if one of them is. Text at the start goes to
-        the first run with text, after the mark of a note or a picture.
+        Return ``(run, offset, is_updated)`` for an insert at *position* in
+        the text, or |None| if there is no run. *is_updated* says that Word
+        would undo it. Text between two runs goes to the first one, but
+        outside a field if one of them is, or else in a field that keeps its
+        text. Text at the start goes to the first run with text, after the
+        mark of a note or a picture.
         """
         states = self.field_states
-        depth = end = 0
+        fields = ()
+        end = 0
+        is_updated = False
         first = target = None
         for r in self.all_runs:
             start = end
             if start > position:
                 break
-            is_outside = start == position and not depth
+            is_outside = start == position and not fields
+            is_kept = start == position and not is_updated
             for child, text in r.iter_text():
                 child_start, end = end, end + len(text)
-                depth = _depth(states, child)
-                is_outside |= (
-                    child_start <= position <= end and not depth)
+                _, fields, is_updated = states.get(child, (False, (), False))
+                if child_start <= position <= end:
+                    is_outside |= not fields
+                    is_kept |= not is_updated
             if position == 0 and end == 0 and r.find(_FLDCHAR) is None:
                 first = first or (r, 0, False)
             elif end >= position:
-                target = r, position - start, not is_outside
+                if target is None or is_outside or target[2]:
+                    target = r, position - start, not is_kept
                 if end > position or is_outside:
                     break
         return target or first
@@ -955,7 +989,25 @@ def _depth(states, element):
     Return how many fields are open after *element*, which *states* of
     ``CT_P.field_states`` says.
     """
-    return states[element][1] if states else 0
+    return len(states[element][1]) if states else 0
+
+
+class _OpenField(object):
+    """
+    What ``CT_P.field_states`` knows of a complex field that has not ended: its
+    *begin* mark, its *number* in the paragraph, its *code*, whether that goes
+    on, and whether Word would undo a change of the text that comes now.
+    """
+    def __init__(self, begin, number):
+        self.begin = begin
+        self.number = number
+        self.code = ''
+        self.in_code = True
+        self.is_updated = True
+
+    def start_result(self):
+        self.in_code = False
+        self.is_updated = not self.begin.keeps_result(self.code)
 
 
 class _Field(object):

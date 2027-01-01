@@ -636,12 +636,13 @@ class Paragraph(Parented, BookmarkParent):
     def insert_text(self, position, new_text, force=False):
         """
         Inserts text at a given position in ``run_text``, which does not have
-        the list number. Text next to a complex field goes outside it.
-        Raises |ValueError| when the position is inside a field,
-        because the next update of the field would remove the text. With
-        *force*, all the fields of the paragraph become plain text instead,
-        but the text goes into a field that goes on in another paragraph. The
-        same goes for a position inside an unknown symbol. See
+        the list number. Text next to a complex field goes outside it, or at
+        least outside one that Word updates. Raises |ValueError| when the
+        position is inside a field that Word updates, because the update would
+        remove the text. With *force*, all the fields of the paragraph become
+        plain text instead, but the text goes into a field that goes on in
+        another paragraph. The same goes for a position inside an unknown
+        symbol. See
         ``replace_text`` for content controls: text right after one counts as
         text in it.
         """
@@ -668,13 +669,21 @@ class Paragraph(Parented, BookmarkParent):
         change. New text of another length goes to the run where the first of
         them is.
 
-        Raises |ValueError| when Word would undo a change, because the text
-        comes from elsewhere:
+        Raises |ValueError| when Word would undo a change, or when it is not
+        known which part of the new text is for a field:
 
         * a part of the result of a complex field, such as a cross-reference.
           With *force*, all the fields of the paragraph become plain text,
           except one that goes on in another paragraph. A field that goes with
-          all its text is no such part, unless the new text still has it.
+          all its text is no such part. Nor is the text that Word keeps: that
+          of a locked field or a link, and what the user types in a form. Only
+          the fields that start in this paragraph count: an update of a table
+          of contents also undoes a change in its other paragraphs.
+        * text on both sides of an edge of a complex field. Replace the parts
+          separately, or use *force* as above. But all the text of a field can
+          go with the text around it, if the new text does not have it.
+          Letters that the old and the new text share at the start or the end
+          are not replaced.
         * a content control that shows data from elsewhere, such as the title
           of the document. With *force*, it loses its link to the data.
 
