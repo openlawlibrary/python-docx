@@ -1048,12 +1048,13 @@ class Paragraph(Parented, BookmarkParent):
         """
         parts = []
         for embed, link, props in self._p.iter_pictures():
-            if embed:
-                # a header or a note has pictures of its own
-                part = copy.copy(self.part.related_parts[embed])
+            # a header or a note has pictures of its own
+            rels = self.part.rels
+            if embed and not rels[embed].is_external:
+                part = copy.copy(rels[embed].target_part)
                 part._docPr = props
                 parts.append(part)
-            elif link:
+            elif embed or link:
                 raise NotImplementedError(
                     'a picture is linked to a file outside the document; '
                     'embed it in the document')

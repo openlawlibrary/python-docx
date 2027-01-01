@@ -205,7 +205,6 @@ class DescribeParagraph_image_parts(object):
         with pytest.raises(NotImplementedError, match='link'):
             paragraph.image_parts
 
-    @pytest.mark.xfail(raises=KeyError, reason='the link is taken for a part')
     def it_raises_for_a_picture_whose_id_is_that_of_a_link(self):
         paragraph = _vml_paragraph(
             '<v:shape><v:imagedata r:id="%s"/></v:shape>')
@@ -321,7 +320,6 @@ class DescribeParagraph_image_parts(object):
         assert (first.descr, second.descr) == ('one', 'new')
         assert paragraph._p.xpath('.//wp:docPr/@descr') == ['one', 'new']
 
-    @pytest.mark.xfail(raises=TypeError, reason='None is written as a value')
     def it_can_remove_the_description_of_a_picture(self):
         paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
         first, second = paragraph.image_parts
@@ -330,7 +328,6 @@ class DescribeParagraph_image_parts(object):
             assert (first.descr, second.descr) == ('one', None)
         assert paragraph._p.xpath('.//wp:docPr/@descr') == ['one']
 
-    @pytest.mark.xfail(raises=TypeError, reason='None is written as a value')
     def it_can_remove_the_description_of_a_picture_in_the_older_form(self):
         paragraph = _vml_paragraph(
             '<v:group alt="group"><v:shape alt="own"><v:imagedata r:id="%s"/>'
