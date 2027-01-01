@@ -746,6 +746,31 @@ class CT_P(BaseOxmlElement):
                 depth = depth_after
         raise ValueError('no text after position %d' % position)
 
+    def add_run_after_controls(self, r, offset):
+        """
+        If no text follows *offset* of the run *r* in the content controls
+        around it that show data from elsewhere, add a run with the same
+        formatting after them and return it. Otherwise return |None|, also if
+        a field goes on after them.
+        """
+        controls = linked_controls(r)
+        if not controls or controls[-1] not in self.iterdescendants():
+            return None
+        runs = list(iter_runs(controls[-1]))
+        if offset < len(r.text) or any(
+                run.text for run in runs[runs.index(r) + 1:]):
+            return None
+        marks = [child for run in runs for child in run if _mark_type(child)]
+        if len(_marks_of_whole_fields(marks)) < len(marks):
+            return None
+        new_r = OxmlElement('w:r')
+        if r.rPr is not None and not any(
+                sdt.shows_placeholder for sdt in r.iterancestors(_SDT)):
+            new_r.append(deepcopy(r.rPr))
+            remove_within(new_r, new_r.rPr.findall(qn('w:rPrChange')))
+        controls[-1].addnext(new_r)
+        return new_r
+
     def linked_controls_cut_at(self, position):
         """
         The content controls that show data from elsewhere and that a split at

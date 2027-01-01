@@ -642,9 +642,8 @@ class Paragraph(Parented, BookmarkParent):
         remove the text. With *force*, all the fields of the paragraph become
         plain text instead, but the text goes into a field that goes on in
         another paragraph. The same goes for a position inside an unknown
-        symbol. See
-        ``replace_text`` for content controls: text right after one counts as
-        text in it.
+        symbol. See ``replace_text`` for content controls. Text right after
+        one that shows data from elsewhere goes after it.
         """
         if not new_text:
             return self
@@ -655,6 +654,10 @@ class Paragraph(Parented, BookmarkParent):
         allow_edit(
             force, target and target[2], IN_FIELD, self._p.flatten_fields)
         target = self._p.run_to_insert(position)
+        new_r = target and self._p.add_run_after_controls(*target[:2])
+        if new_r is not None:
+            new_r.insert_text(0, new_text)
+            return self
         unlink_controls(
             linked_controls(target[0] if target else self._p), force)
         r, offset, _ = target or (self.add_run()._r, 0, False)

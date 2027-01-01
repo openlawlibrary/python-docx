@@ -1133,9 +1133,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
             edit(paragraph, force=True)
             assert not body.xpath('.//w:dataBinding')
 
-    @pytest.mark.xfail(
-        raises=(ValueError, AssertionError),
-        reason='the end of a control counts as inside it')
     @pytest.mark.parametrize('force', [False, True])
     @pytest.mark.parametrize('after, expected', [
         ('', 'c abx'), (',w:r/w:t" d"', 'c abx d'),
@@ -1154,8 +1151,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         # with the formatting of the text before it
         assert control.getnext().xml == element('w:r/(w:rPr/w:b,w:t"x")').xml
 
-    @pytest.mark.xfail(
-        raises=ValueError, reason='the end of a control counts as inside it')
     def it_inserts_text_after_nested_ones(self):
         linked = 'w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/%s)'
         body = element('w:body/w:p/' + linked % (linked % 'w:r/w:t"ab"'))
@@ -1164,8 +1159,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         assert paragraph.run_text == 'abx'
         assert body[0][-1].tag == qn('w:r')
 
-    @pytest.mark.xfail(
-        raises=ValueError, reason='the end of a control counts as inside it')
     @pytest.mark.parametrize('in_sdtPr, rPr, expected', [
         ('w:showingPlcHdr,', 'w:rStyle{w:val=PlaceholderText}', 'w:r/w:t"x"'),
         ('', 'w:b,w:rPrChange{w:id=1,w:author=A}/w:rPr',
@@ -1179,7 +1172,6 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         Paragraph(body[0], None).insert_text(2, 'x')
         assert body[0][-1].xml == element(expected).xml
 
-    @pytest.mark.xfail(raises=ValueError, reason='it is text in the control')
     def it_inserts_text_after_one_with_a_placeholder_in_it(self):
         body = element(
             'w:body/w:p/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/'
