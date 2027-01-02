@@ -8,7 +8,6 @@ from __future__ import absolute_import, print_function, unicode_literals
 
 import pytest
 
-from docx.oxml.exceptions import InvalidXmlError
 from docx.oxml.table import CT_Tbl
 
 from docx import Document
@@ -101,7 +100,6 @@ class DescribeBorders(object):
         with pytest.raises(ValueError, match='must be one of'):
             bordered.borders = ['bogus', None, None, None]
 
-    @pytest.mark.xfail(raises=AssertionError, reason='only w:left and w:right are read')
     def it_is_read_from_the_start_and_end_sides(self):
         # the schema allows both names; in a left-to-right table start is
         # the left side (17.4.33). Aspose reads both.
@@ -112,9 +110,6 @@ class DescribeBorders(object):
         assert table.borders == ['none', 'single', 'none', 'double']
         assert table.cell(0, 0).borders == ['none', 'single', 'none', 'double']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_replaces_the_start_and_end_sides(self):
         table = _table(_row('a'), (
             '<w:tblBorders><w:start w:val="single"/><w:end w:val="double"/>'
@@ -161,9 +156,6 @@ class DescribeTable_margins(object):
         ('<w:start w:w="1440" w:type="dxa"/><w:end w:w="720" w:type="dxa"/>',
          [None, Inches(1), None, Inches(0.5)]),
     ], ids=['each side', 'percent', 'no type', 'start and end'])
-    @pytest.mark.fails_for(
-        cases=['no type', 'start and end'], raises=(AssertionError, InvalidXmlError),
-        reason='w:type is taken as required')
     def it_is_read_from_the_table_properties(self, margins, expected):
         table = _table(
             _row('a'), '<w:tblCellMar>%s</w:tblCellMar>' % margins)
@@ -260,18 +252,6 @@ class DescribeReading_a_width(object):
         ('w:w="50%" w:type="dxa"', None),
     ])
     @pytest.mark.parametrize('of', ['table', 'cell'])
-    @pytest.mark.fails_for(
-        cases=[
-            'cell-w:type="dxa"-0', 'cell-w:w="1440"-914400',
-            'cell-w:w="1440.0" w:type="dxa"-914400',
-            'cell-w:w="1in" w:type="dxa"-914400', 'cell-w:w="1in" w:type="pct"-914400',
-            'cell-w:w="50%" w:type="dxa"-None', 'table-w:type="dxa"-0',
-            'table-w:w="1440"-914400', 'table-w:w="1440.0" w:type="dxa"-914400',
-            'table-w:w="1in" w:type="dxa"-914400',
-            'table-w:w="1in" w:type="pct"-914400', 'table-w:w="50%" w:type="dxa"-None',
-        ],
-        raises=(AssertionError, InvalidXmlError, ValueError),
-        reason='w:type is taken as required')
     def it_is_None_or_a_length(self, of, attributes, expected):
         if of == 'table':
             item = _table(_row('a'), '<w:tblW %s/>' % attributes)
@@ -324,9 +304,6 @@ class DescribeTable_cells(object):
         ('<w:trPr><w:gridAfter w:val="1"/></w:trPr>',   0),
         ('',                                            0),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the cells are counted as if each row had all columns')
     def it_finds_a_cell_after_a_row_with_fewer_cells(self, properties, column):
         table = _table(
             _row('a', 'b') + _row('c', properties=properties) + _row('d', 'e'))
@@ -337,9 +314,6 @@ class DescribeTable_cells(object):
         assert table.column_cells(1)[-1].text == 'e'
 
     @pytest.mark.parametrize('side, first', [('gridBefore', 1), ('gridAfter', 0)])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the cells are counted as if each row had all columns')
     def it_tells_a_row_that_starts_later_from_one_that_ends_earlier(
             self, side, first):
         table = _table(_row('a', 'x', 'b') + _row(
@@ -350,17 +324,11 @@ class DescribeTable_cells(object):
         assert table.cell(1, first + 1).text == 'd'
         assert table.cell(2, 0).text == 'e'
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='the cells are counted as if each row had all columns')
     def it_finds_a_cell_in_a_last_row_that_starts_later(self):
         table = _table(_row('a', 'b') + _row(
             'c', properties='<w:trPr><w:gridBefore w:val="1"/></w:trPr>'))
         assert table.cell(1, 1).text == 'c'
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the cell above is counted back over a row with all columns')
     def it_finds_a_merged_cell_through_a_row_with_fewer_cells(self):
         merged = '<w:tc><w:tcPr><w:vMerge%s/></w:tcPr>%s</w:tc>'
         table = _table(
@@ -374,8 +342,6 @@ class DescribeTable_cells(object):
         assert table.cell(2, 0).text == 'a'
         assert table.cell(2, 1).text == 'c'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the table are read')
     def it_has_the_rows_in_custom_XML(self):
         table = _table(
             _row('a', 'b') + _custom_xml(_row('c', 'd')) + _row('e', 'f'))
@@ -383,8 +349,6 @@ class DescribeTable_cells(object):
             ['a', 'b'], ['c', 'd'], ['e', 'f']]
         assert table.cell(1, 0).text == 'c'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the row are read')
     def it_has_the_cells_in_custom_XML(self):
         table = _table(
             '<w:tr>%s%s</w:tr>' % (_cell('a'), _custom_xml(_cell('b')))
@@ -392,8 +356,6 @@ class DescribeTable_cells(object):
         assert [c.text for c in table.rows[0].cells] == ['a', 'b']
         assert table.cell(0, 1).text == 'b'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the table are read')
     def it_has_the_rows_in_a_content_control(self):
         table = _table(
             _row('a', 'b') + _control(_row('c', 'd')) + _row('e', 'f'))
@@ -402,8 +364,6 @@ class DescribeTable_cells(object):
         assert table.cell(1, 0).text == 'c'
         assert [c.text for c in table.column_cells(0)] == ['a', 'c', 'e']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the row are read')
     def it_has_the_cells_in_a_content_control(self):
         table = _table(
             '<w:tr>%s%s</w:tr>' % (_cell('a'), _control(_cell('b')))
@@ -412,25 +372,18 @@ class DescribeTable_cells(object):
         assert table.cell(0, 1).text == 'b'
         assert [c.text for c in table.column_cells(1)] == ['b', 'd']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the cell are read')
     def it_has_the_text_of_the_paragraphs_in_a_content_control(self):
         control = _control('<w:p><w:r><w:t>a</w:t></w:r></w:p>')
         table = _table(
             '<w:tr><w:tc>%s<w:p/></w:tc></w:tr>' % control)
         assert table.cell(0, 0).text.strip() == 'a'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the cell are read')
     def it_has_the_tables_in_a_content_control(self):
         nested = _table(_row('a', 'b'))._tbl.xml
         table = _table('<w:tr><w:tc>%s<w:p/></w:tc></w:tr>' % _control(nested))
         assert [t.cell(0, 1).text for t in table.cell(0, 0).tables] == ['b']
 
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_where_a_row_has_no_cell(self):
         table = _table(_row('a', 'b') + _row(
             'c', properties='<w:trPr><w:gridBefore w:val="1"/></w:trPr>'))
@@ -446,9 +399,6 @@ class DescribeTable_cells(object):
         (_cell('a', '<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>'),
          0),                                                # is wider
     ])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_for_text_that_a_wrong_vertical_merge_would_hide(
             self, above, column):
         def table(text):
@@ -464,9 +414,6 @@ class DescribeTable_cells(object):
         ('<w:t> </w:t>', False), ('<w:br/>', False), ('<w:drawing/>', True),
         ('<w:pict/>', True), ('<w:object/>', True), ('<w:noBreakHyphen/>', True),
         ('<w:sym w:font="Wingdings" w:char="F0FC"/>', True)])
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_knows_what_would_be_hidden(self, content, is_content):
         table = _table(_row('a') + (
             '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p><w:r><w:rPr/>%s'
@@ -477,17 +424,11 @@ class DescribeTable_cells(object):
         else:
             assert table.cell(1, 0).text == 'a'
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_reads_a_continued_cell_with_nothing_above_it(self):
         table = _table(_row('a') + '<w:tr>%s%s</w:tr>' % (
             _cell('b'), _cell('c', '<w:vMerge/>')))
         assert table.cell(1, 1).text == 'c'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_has_a_place_for_each_column_in_a_short_row(self):
         table = _table(_row('a', 'b') + _row('c'))
         with pytest.raises(IndexError, match='row 1 has no cell at column -1'):
@@ -497,9 +438,6 @@ class DescribeTable_cells(object):
 class DescribeTable_add_column(object):
 
     @pytest.mark.parametrize('row', [_row('c'), _row('c', 'd', 'e')])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_and_changes_nothing_if_a_row_ends_elsewhere(self, row):
         table = _table(_row('a', 'b') + row)
         before = table._tbl.xml
@@ -507,8 +445,6 @@ class DescribeTable_add_column(object):
             table.add_column(Inches(1))
         assert table._tbl.xml == before
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only direct children of the table are read')
     def it_adds_a_cell_to_a_row_in_a_content_control(self):
         table = _table(_row('a', 'b') + (
             '<w:sdt><w:sdtContent>%s</w:sdtContent></w:sdt>' % _row('c', 'd')))
@@ -526,18 +462,12 @@ class DescribeCell_merge(object):
         '<w:fldSimple w:instr="PAGE"><w:r><w:t>b</w:t></w:r></w:fldSimple>',
         '<w:sdt><w:sdtContent><w:r><w:t>b</w:t></w:r></w:sdtContent></w:sdt>',
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a paragraph without a w:r of its own is taken as empty')
     def it_keeps_content_that_is_not_directly_in_a_run(self, content):
         table = _table('<w:tr>%s<w:tc><w:p>%s</w:p></w:tc></w:tr>' % (
             _cell('a'), content))
         merged = table.cell(0, 0).merge(table.cell(0, 1))
         assert merged._tc.xpath('.//w:t/text()') == ['a', 'b']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_keeps_a_paragraph_with_only_a_bookmark(self):
         table = _table('<w:tr>%s<w:tc><w:p><w:bookmarkStart w:id="1" '
                        'w:name="b"/><w:bookmarkEnd w:id="1"/></w:p></w:tc>'
@@ -556,17 +486,11 @@ class DescribeCell_merge(object):
           _cell('d') + _control(_cell('', '<w:vMerge/>')) + _cell('e')],
          ((0, 0), (1, 2))),
     ])
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_for_a_cell_in_another_element(self, rows, corners):
         self._assert_no_merge(
             ''.join('<w:tr>%s</w:tr>' % row for row in rows), corners,
             NotImplementedError)
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_for_a_row_in_a_control(self):
         self._assert_no_merge(
             _row('a') + _control(_row('b')), ((0, 0), (1, 0)),
@@ -603,9 +527,6 @@ class DescribeCell_merge(object):
     ], ids=['short row', 'columns', 'rows', 'rows above',
             'columns before', 'later row',
             'nothing above'])
-    @pytest.mark.xfail(
-        raises=(AssertionError, ValueError, pytest.fail.Exception),
-        reason='a cell of an uneven row is found in the wrong column')
     def it_raises_if_the_region_is_not_whole_cells(self, rows, corners):
         self._assert_no_merge(rows, corners, InvalidSpanError)
 
@@ -625,9 +546,6 @@ class DescribeCell_merge(object):
         cell = table.cell(0, 0).merge(table.cell(0, 1))
         assert cell.text == 'a\nb'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_does_not_hide_the_text_of_a_cell_below(self):
         # the last cell continues one that is not merged, until this merge
         tbl = _table(_row('a') + _row('b') + '<w:tr>%s</w:tr>' % _cell(
@@ -644,16 +562,10 @@ class DescribeCell_merge(object):
         assert left.merge(right).text == 'a\nc\nb\nd'
         assert table.cell(2, 0).text == 'e'
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_merges_a_cell_in_a_control_with_itself(self):
         table = _table('<w:tr>%s</w:tr>' % _control(_cell('a')))
         assert table.cell(0, 0).merge(table.cell(0, 0)).text == 'a'
 
-    @pytest.mark.xfail(
-        raises=AttributeError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_reads_only_the_rows_of_the_region(self, monkeypatch):
         # to read the whole table for each merge took 10 s for 600 rows
         table = _table(''.join(_row('a', 'b') for _ in range(9)))
@@ -672,7 +584,6 @@ class DescribeCell_merge(object):
             first.merge(last)
         assert table._tbl.xml == before
 
-    @pytest.mark.xfail(raises=InvalidSpanError, reason='w:gridBefore is not counted')
     def it_merges_with_a_cell_in_a_row_that_starts_later(self):
         table = _table(_row('a', 'b') + _row(
             'c', properties='<w:trPr><w:gridBefore w:val="1"/></w:trPr>'))
@@ -683,8 +594,6 @@ class DescribeCell_merge(object):
         assert table._tbl.xpath('.//w:tc[w:tcPr/w:vMerge]') == [
             table.rows[0].cells[1]._tc, table.rows[1].cells[0]._tc]
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='each block is taken as a paragraph')
     def it_moves_the_content_control_of_a_cell_with_nothing_else(self):
         control = _control('<w:p><w:r><w:t>b</w:t></w:r></w:p>')
         table = _table(

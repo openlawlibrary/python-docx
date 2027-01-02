@@ -51,9 +51,6 @@ class DescribeCT_Row(object):
 
 class DescribeCT_Tc(object):
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a cell of an uneven row is found in the wrong column')
     def it_can_merge_to_another_tc(
         self, tr_, _span_dimensions_, _tbl_, _grow_to_, top_tc_
     ):

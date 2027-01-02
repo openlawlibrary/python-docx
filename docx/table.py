@@ -8,9 +8,11 @@ from __future__ import absolute_import, print_function, unicode_literals
 
 from .blkcntnr import BlockItemContainer
 from .enum.style import WD_STYLE_TYPE
+from .oxml.blkcntnr import children_in_wrappers
+from .oxml.ns import qn
 from .oxml.shared import check_not_linked
-from .oxml.simpletypes import ST_Merge
 from .shared import Inches, lazyproperty, Parented
+from .text.paragraph import Paragraph
 from docx.bookmark import BookmarkParent
 
 
@@ -36,8 +38,13 @@ class Table(Parented, BookmarkParent):
     def add_column(self, width):
         """
         Return a |_Column| object of *width*, newly added rightmost to the
-        table.
+        table. Raises ``NotImplementedError`` if a row does not end at the
+        last column: its new cell would not be in the new column.
         """
+        col_count = self._tbl.col_count
+        if any(len(row) != col_count or None in row[-1:]
+               for row in self._tbl.grid):
+            raise NotImplementedError('a row does not end at the last column')
         tblGrid = self._tbl.tblGrid
         gridCol = tblGrid.add_gridCol()
         gridCol.w = width
@@ -121,17 +128,23 @@ class Table(Parented, BookmarkParent):
         """
         Return |_Cell| instance correponding to table cell at *row_idx*,
         *col_idx* intersection, where (0, 0) is the top, left-most cell.
+        *col_idx* counts the columns of the grid, so a row can start later or
+        end earlier. Raises |IndexError| where the row has no cell.
         """
-        cell_idx = col_idx + (row_idx * self._column_count)
-        return self._cells[cell_idx]
+        tc = self._tbl.grid[row_idx][col_idx]
+        if tc is None:
+            raise IndexError(
+                'row %d has no cell at column %d' % (row_idx, col_idx))
+        return _Cell(tc, self)
 
     def column_cells(self, column_idx):
         """
-        Sequence of cells in the column at *column_idx* in this table.
+        Sequence of cells in the column at *column_idx* in this table. A row
+        without a cell there is left out.
         """
-        cells = self._cells
-        idxs = range(column_idx, len(cells), self._column_count)
-        return [cells[idx] for idx in idxs]
+        return [
+            row[column_idx] for row in self._cells
+            if column_idx < len(row) and row[column_idx] is not None]
 
     @lazyproperty
     def columns(self):
@@ -167,10 +180,7 @@ class Table(Parented, BookmarkParent):
         """
         Sequence of cells in the row at *row_idx* in this table.
         """
-        column_count = self._column_count
-        start = row_idx * column_count
-        end = start + column_count
-        return self._cells[start:end]
+        return [cell for cell in self._cells[row_idx] if cell is not None]
 
     @lazyproperty
     def rows(self):
@@ -228,28 +238,14 @@ class Table(Parented, BookmarkParent):
     @property
     def _cells(self):
         """
-        A sequence of |_Cell| objects, one for each cell of the layout grid.
-        If the table contains a span, one or more |_Cell| object references
-        are repeated.
+        The |_Cell| object, or |None|, for each grid column of each row: see
+        ``CT_Tbl.grid``. The object of a cell with a span is repeated.
         """
-        col_count = self._column_count
-        cells = []
-        for tc in self._tbl.iter_tcs():
-            for grid_span_idx in range(tc.grid_span):
-                if tc.vMerge == ST_Merge.CONTINUE:
-                    cells.append(cells[-col_count])
-                elif grid_span_idx > 0:
-                    cells.append(cells[-1])
-                else:
-                    cells.append(_Cell(tc, self))
-        return cells
-
-    @property
-    def _column_count(self):
-        """
-        The number of grid columns in this table.
-        """
-        return self._tbl.col_count
+        grid = self._tbl.grid
+        cells = {
+            tc: _Cell(tc, self) for row in grid for tc in row
+            if tc is not None}
+        return [[cells.get(tc) for tc in row] for row in grid]
 
     @property
     def _tblPr(self):
@@ -328,21 +324,28 @@ class _Cell(BlockItemContainer):
         """
         List of paragraphs in the cell. A table cell is required to contain
         at least one block-level element and end with a paragraph. By
-        default, a new cell contains a single paragraph. Read-only
+        default, a new cell contains a single paragraph. Those in a content
+        control or custom XML are included. Read-only
         """
-        return super(_Cell, self).paragraphs
+        return [
+            Paragraph(p, self)
+            for p in children_in_wrappers(self._tc, qn('w:p'))]
 
     @property
     def tables(self):
         """
-        List of tables in the cell, in the order they appear. Read-only.
+        List of tables in the cell, in the order they appear, also those in
+        a content control or custom XML. Read-only.
         """
-        return super(_Cell, self).tables
+        return [
+            Table(tbl, self)
+            for tbl in children_in_wrappers(self._tc, qn('w:tbl'))]
 
     @property
     def text(self):
         """
-        The entire contents of this cell as a string of text. Assigning
+        The text of the paragraphs of this cell, also those in a content
+        control or custom XML, but not of a table in it. Assigning
         a string to this property replaces all existing content with a single
         paragraph containing the assigned text in a single run.
         """
