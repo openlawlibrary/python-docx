@@ -63,6 +63,13 @@ class CustomProperties(object):
             else:
                 elm.text = '%s' % str(value)
 
+    def __iter__(self):
+        """
+        Generate the names of the properties, as a dict does. Without this,
+        Python would call ``__getitem__`` with 0, 1, 2 and so on, for ever.
+        """
+        return (prop.get('name') for prop in self._element)
+
     def __len__( self ):
         return len(self._element)
 

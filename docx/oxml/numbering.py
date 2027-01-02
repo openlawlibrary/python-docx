@@ -101,7 +101,14 @@ def _ilvl_and_numId(numPrs):
     return (ilvl or 0), numId
 
 
+#: The largest number that Word takes for the start of a list. The letter
+#: formats repeat the letter, so a larger one could need all the memory.
+_MAX_NUMBER = 32767
+
+
 def _format_value(formatter, value):
+    if value > _MAX_NUMBER:
+        return str(value)
     try:
         return str(formatter(value))
     except RomanError:

@@ -679,7 +679,6 @@ class DescribeNoteProperties(object):
 
     @pytest.mark.parametrize('number_format', [
         'chicago', 'lowerLetter', 'upperLetter'])
-    @pytest.mark.xfail(raises=AssertionError, reason='the loop does not end', run=False)
     def it_shows_a_number_beyond_the_largest_of_word_in_decimal(
             self, kind, number_format):
         document = Document()

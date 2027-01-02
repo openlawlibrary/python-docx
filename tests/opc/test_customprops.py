@@ -22,8 +22,6 @@ from lxml import etree
 
 class DescribeCustomProperties(object):
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='the loop does not end', run=False)
     def it_generates_the_names_of_the_properties(self):
         properties = Document().custom_properties
         properties['a'] = 'x'
@@ -209,9 +207,6 @@ class DescribeCustomProperties(object):
         custom_properties[prop_name] = value
         assert custom_properties._element.xml == exp_xml
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a value that is not in it is looked for without end', run=False)
     def it_knows_whether_it_has_a_property(self, custom_properties_default):
         assert 'CustomPropString' in custom_properties_default
         assert 'Unknown' not in custom_properties_default

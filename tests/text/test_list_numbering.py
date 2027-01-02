@@ -227,7 +227,6 @@ class DescribeListLabel(object):
         assert _labels(document) == ['1.\t', '2.\t']
 
     @pytest.mark.parametrize('numFmt', ['lowerLetter', 'upperLetter'])
-    @pytest.mark.xfail(raises=AssertionError, reason='the loop does not end', run=False)
     def it_shows_a_number_beyond_the_largest_of_word_in_decimal(self, numFmt):
         # a label of 77 million letters needs too much memory
         document = _document_with_list(
