@@ -5,7 +5,7 @@
 from __future__ import absolute_import, division, print_function, unicode_literals
 
 from docx import Document
-from docx.oxml.ns import qn
+from docx.oxml.ns import nsmap, qn
 from docx.oxml.text import paragraph as oxml_paragraph
 from docx.text.paragraph import Paragraph
 from docx.text.run import Run
@@ -627,6 +627,7 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
             paragraph.insert_text(7, 'x')
         assert paragraph._p.xml == xml(cxml)
 
+
     @pytest.mark.parametrize('child, text', [
         ('w:br{w:type=page}',             '\n'),
         ('w:br{w:type=column}',           '\n'),
@@ -648,6 +649,7 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
             assert len(r.xpath(child.split('{')[0])) == 1
             kept = element('w:r/' + child)[0]
             assert dict(r.find(kept.tag).attrib) == dict(kept.attrib)
+
 
     @pytest.mark.parametrize('edit', [
         lambda p: p.replace_text('7', '8'),
@@ -681,6 +683,14 @@ class DescribeParagraphEditing_EdgesOfAChange(object):
         body = element('w:body/' + _UNKNOWN_SYMBOL)
         edit(Paragraph(body[0], None))
         assert [Paragraph(p, None).run_text for p in body] == expected
+
+    def it_removes_a_part_of_an_unknown_symbol_with_force(self):
+        paragraph = Paragraph(
+            element('w:p/w:r/w:sym{w:font=Symbol,w:char=F0B7}'), None)
+        with pytest.raises(ValueError):
+            paragraph.remove_text(0, 2)
+        paragraph.remove_text(0, 2, force=True)
+        assert paragraph.run_text == 'F0B7'
 
     def it_keeps_a_known_symbol_when_it_makes_another_plain_text(self):
         known = 'w:sym{w:font=Symbol,w:char=F0B0}'
@@ -943,6 +953,206 @@ class DescribeParagraphEditing_Positions(object):
         assert paragraph._p.xml == xml(cxml)
         paragraph.insert_text(3, 'x', force=True)
         assert _with_fields(paragraph) == 'ab{TOC|cx'
+
+
+class DescribeParagraphEditing_ControlsThatShowData(object):
+    """
+    Word shows the data that a content control is linked to, such as the title
+    of the document, and not the text in it.
+    """
+
+    @pytest.mark.parametrize('edit, expected', [
+        (lambda p, **kw: p.replace_text('b', 'x', **kw), 'c ax d'),
+        (lambda p, **kw: p.replace_char('b', 'x', **kw), 'c ax d'),
+        (lambda p, **kw: p.replace_chars(('c', 'y'), ('b', 'x'), **kw),
+         'y ax d'),
+        (lambda p, **kw: p.insert_text(3, 'x', **kw), 'c axb d'),
+        (lambda p, **kw: p.remove_text(0, 3, **kw), 'b d'),
+        (lambda p, **kw: p.lstrip('c a', **kw), 'b d'),
+        (lambda p, **kw: p.rstrip(' db', **kw), 'c a'),
+        (lambda p, **kw: p.strip('c db', **kw), 'a'),
+        (lambda p, **kw: p.split(3, **kw), 'c a'),
+        (lambda p, **kw: p.split(1, 3, **kw), 'c'),
+    ])
+    @pytest.mark.parametrize('namespace', [
+        nsmap['w'], 'http://schemas.microsoft.com/office/word/2012/wordml'])
+    @pytest.mark.xfail(
+        raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_changes_them_only_with_force(self, namespace, edit, expected):
+        body = self._body()
+        body.xpath('.//w:dataBinding')[0].tag = '{%s}dataBinding' % namespace
+        paragraph = Paragraph(body[0], None)
+        before = body.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            edit(paragraph)
+        assert body.xml == before
+        edit(paragraph, force=True)
+        assert paragraph.run_text == expected
+        assert not body.xpath('.//*[local-name()="dataBinding"]')
+
+    @pytest.mark.parametrize('edit', [
+        lambda run: setattr(run, 'text', 'x'),
+        lambda run: setattr(run, 'text', ''),
+        lambda run: run.clear(),
+        lambda run: run.add_text('x'),
+        lambda run: run.add_tab(),
+        lambda run: run.add_break(),
+        lambda run: run.add_symbol('F0B0', 'Symbol'),
+    ])
+    @pytest.mark.xfail(
+        raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_does_not_change_a_run_in_them(self, edit):
+        body = self._body()
+        before = body.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            edit(Paragraph(body[0], None).runs[1])
+        assert body.xml == before
+
+    @pytest.mark.parametrize('text', ['', 'ab'])
+    def it_accepts_the_same_text_for_a_run_in_them(self, text):
+        run = Paragraph(self._body()[0], None).runs[1]
+        run._r[0].text = text
+        run.text = text
+        assert len(run._r.xpath('ancestor::w:sdt//w:dataBinding')) == 1
+
+    @pytest.mark.xfail(
+        raises=AssertionError,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_unlinks_all_the_controls_around_the_text(self):
+        body = element(
+            'w:body/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/w:p/'
+            'w:sdt/(w:sdtPr/w:dataBinding{w:xpath=y},w:sdtContent/w:r/w:t"ab"'
+            '))')
+        paragraph = Paragraph(body.xpath('.//w:p')[0], None)
+        paragraph.replace_text('b', 'x', force=True)
+        assert not body.xpath('.//w:dataBinding')
+
+    @pytest.mark.parametrize('edit', [
+        lambda document, cell: setattr(cell, 'text', 'x'),
+        lambda document, cell: cell.add_paragraph('x'),
+        lambda document, cell: document.sdts['A'].add_paragraph('x'),
+        lambda document, cell: cell.paragraphs[0].insert_paragraph_before('x'),
+        lambda document, cell: cell.paragraphs[0].add_hyperlink('x', 'a://b'),
+        lambda document, cell: cell.paragraphs[0].add_sdt('B', text='x'),
+        lambda document, cell: cell.paragraphs[0].remove(),
+        lambda document, cell: cell.paragraphs[0].remove_new_line_breaks,
+        lambda document, cell: cell.paragraphs[0].split(1),
+        lambda document, cell: cell.paragraphs[0].split(2),
+        lambda document, cell: cell.paragraphs[0].replace_chars(
+            ('q', 'x'), ('b', 'x')),
+    ])
+    @pytest.mark.xfail(
+        raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_changes_nothing_in_a_table_in_them(self, edit):
+        document = Document()
+        table = document.add_table(1, 1)
+        paragraph = table.cell(0, 0).paragraphs[0]
+        paragraph.add_run('a\n')
+        paragraph.add_run('bc')
+        control = element(
+            'w:sdt/(w:sdtPr/(w:tag{w:val=A},w:dataBinding{w:xpath=x}),'
+            'w:sdtContent)')
+        table._tbl.addprevious(control)
+        control[1].append(table._tbl)
+        before = document.element.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            edit(document, table.cell(0, 0))
+        assert document.element.xml == before
+        assert paragraph.add_run().text == ''
+
+    @pytest.mark.xfail(
+        raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_does_not_split_them_between_two_runs(self):
+        body = element(
+            'w:body/w:p/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
+            'w:sdtContent/(w:r/w:t"a",w:r/w:t"b"))')
+        with pytest.raises(ValueError):
+            Paragraph(body[0], None).split(1)
+
+    @pytest.mark.xfail(
+        raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_does_not_clear_a_control(self):
+        document = Document()
+        document.element.body.insert(0, element(
+            'w:sdt/(w:sdtPr/(w:tag{w:val=A},w:dataBinding{w:xpath=x}),'
+            'w:sdtContent/w:p/w:r/w:t"ab")'))
+        control = document.sdts['A']
+        with pytest.raises(ValueError):
+            control.clear_content()
+        assert control.text == 'ab'
+
+    @pytest.mark.parametrize('edit', [
+        lambda p: p.replace_text('b', 'b'),
+        lambda p: p.replace_text('c', 'x'),
+        lambda p: p.replace_text('c ab d', 'x ab y'),
+        lambda p: p.replace_chars(('c', 'x'), ('d', 'y')),
+        lambda p: p.insert_text(1, 'x'),
+        lambda p: p.remove_text(0, 2),
+        lambda p: p.strip('cd'),
+        lambda p: p.split(1, 2, 4),
+    ])
+    def it_changes_the_text_around_them(self, edit):
+        body = self._body()
+        edit(Paragraph(body[0], None))
+        (control,) = body.xpath('.//w:sdt')
+        assert control.xpath('w:sdtPr/w:dataBinding')
+        assert ''.join(control.xpath('.//w:t/text()')) == 'ab'
+
+    @pytest.mark.parametrize('edit', [
+        lambda p, **kw: p.insert_text(0, 'x', **kw),
+        lambda p, **kw: p.split(1, **kw),
+        lambda p, force=False: (
+            force or p.clear(), p.replace_text('a', 'x', force)),
+        lambda p, force=False: (
+            force or p.add_run('x'), p.replace_text('a', 'x', force)),
+        lambda p, force=False: (
+            force or setattr(p, 'text', 'x'),
+            p.replace_text('a', 'x', force)),
+    ])
+    @pytest.mark.parametrize('content', ['', '/w:r/w:t"ab"'])
+    @pytest.mark.fails_for(
+        but_not=['-<lambda>1'], raises=pytest.fail.Exception,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_does_not_change_a_paragraph_in_them(self, content, edit):
+        body = element(
+            'w:body/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
+            'w:sdtContent/w:p%s)' % content)
+        paragraph = Paragraph(body.xpath('.//w:p')[0], None)
+        before = body.xml
+        with pytest.raises(ValueError):
+            edit(paragraph)
+        assert body.xml == before
+        if content:
+            edit(paragraph, force=True)
+            assert not body.xpath('.//w:dataBinding')
+
+    @pytest.mark.xfail(
+        raises=AttributeError,
+        reason='an edit of a control that shows data from elsewhere is lost in Word')
+    def it_changes_them_after_the_document_unlinks_its_controls(self):
+        document = Document()
+        document.element.body.insert(0, self._body()[0])
+        header = document.sections[0].header
+        header.is_linked_to_previous = False
+        header._element.append(self._body()[0])
+        document.unlink_controls()
+        for paragraph in document.paragraphs[0], header.paragraphs[-1]:
+            paragraph.replace_text('b', 'x')
+            assert paragraph.run_text == 'c ax d'
+
+    # helpers --------------------------------------------------------
+
+    @staticmethod
+    def _body():
+        return element(
+            'w:body/w:p/(w:r/w:t"c ",w:sdt/('
+            'w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/w:r/w:t"ab"),'
+            'w:r/w:t" d")')
 
 
 class DescribeParagraphEditing_SplitAtAnEdge(object):
@@ -1291,6 +1501,81 @@ class DescribeParagraphEditing_FieldsThatLoseTheirResult(object):
             'w:p/(w:r/w:t"ab",w:r/%s,w:r/w:t"c")' % _mark_cxml('end')), None)
         edit(paragraph)
         assert paragraph.text.endswith('c')
+
+
+class DescribeParagraphEditing_SimpleField(object):
+    """
+    ``<w:fldSimple>`` is the short form of a complex field (17.16.19).
+    """
+
+    _RESULT = 'w:r/(w:rPr/w:b,w:t"xy")'
+    _SHORT = 'w:p/(w:r/w:t"ab",w:fldSimple{w:instr=PAGE}/%s,w:r/w:t"cd")'
+    _LONG = 'w:p/(w:r/w:t"ab",%s,w:r/w:t"cd")' % ','.join([
+        'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=begin})',
+        'w:r/(w:rPr/w:b,w:instrText{xml:space=preserve}"PAGE")',
+        'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=separate})',
+        _RESULT,
+        'w:r/(w:rPr/w:b,w:fldChar{w:fldCharType=end})'])
+
+    @pytest.mark.parametrize('edit', [
+        lambda p: p.insert_text(2, 'z'),
+        lambda p: p.insert_text(3, 'z', force=True),
+        lambda p: p.insert_text(4, 'z'),
+        lambda p: p.remove_text(2, 4),
+        lambda p: p.replace_text('bx', 'z', force=True),
+        lambda p: p.replace_text('bxy', 'z'),
+        lambda p: p.replace_char('y', 'z', force=True),
+        lambda p: p.replace_text('xy', 'z', force=True),
+        lambda p: p.split(1),
+        lambda p: p.split(2),
+        lambda p: p.split(3, force=True),
+        lambda p: p.split(4),
+        lambda p: p.strip('abxy'),
+    ])
+    @pytest.mark.xfail(
+        raises=(AssertionError, ValueError),
+        reason='text inside direction marks, simple fields and custom XML is not read')
+    def it_is_edited_like_its_long_form(self, edit):
+        results = []
+        for cxml in (self._SHORT % self._RESULT, self._LONG):
+            body = element('w:body')
+            body.append(element(cxml))
+            edit(Paragraph(body[0], None))
+            results.append(body.xml)
+        assert results[0] == results[1]
+
+    @pytest.mark.parametrize('edit', [
+        lambda p: p.insert_text(3, 'z'), lambda p: p.split(3),
+        lambda p: p.replace_char('y', 'z')])
+    @pytest.mark.xfail(
+        raises=(TypeError, pytest.fail.Exception),
+        reason='text inside direction marks, simple fields and custom XML is not read')
+    def it_cannot_be_cut(self, edit):
+        paragraph = Paragraph(element(self._SHORT % self._RESULT), None)
+        with pytest.raises(ValueError, match='inside a field'):
+            edit(paragraph)
+        assert paragraph.text == 'abxycd'
+
+    @pytest.mark.xfail(
+        raises=IndexError,
+        reason='text inside direction marks, simple fields and custom XML is not read')
+    def it_keeps_its_settings(self):
+        paragraph = Paragraph(element(
+            'w:p/(w:r/w:t"ab",w:fldSimple{w:instr=X,w:fldLock=1,w:dirty=1}/('
+            'w:fldData"QQ==",w:r/w:t"x"))'), None)
+        paragraph.replace_char('a', 'z')
+        begin = paragraph._p.xpath('.//w:fldChar')[0]
+        assert begin.xml == element(
+            'w:fldChar{w:fldCharType=begin,w:fldLock=1,w:dirty=1}'
+            '/w:fldData"QQ=="').xml
+
+    def it_stays_in_a_deleted_part(self):
+        cxml = (
+            'w:p/(w:r/w:t"%s",w:del{w:id=1,w:author=A}/w:fldSimple{w:instr=X}'
+            '/w:r/w:delText"x")')
+        paragraph = Paragraph(element(cxml % 'a'), None)
+        paragraph.replace_char('a', 'b')
+        assert paragraph._p.xml == xml(cxml % 'b')
 
 
 class DescribeParagraphEditing_TableOfContentsEntry(object):

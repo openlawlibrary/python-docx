@@ -21,7 +21,7 @@ class DescribeBlockItemContainer(object):
     def it_can_add_a_paragraph(self, add_paragraph_fixture, _add_paragraph_):
         text, style, paragraph_, add_run_calls = add_paragraph_fixture
         _add_paragraph_.return_value = paragraph_
-        blkcntnr = BlockItemContainer(None, None)
+        blkcntnr = BlockItemContainer(element('w:body'), None)
 
         paragraph = blkcntnr.add_paragraph(text, style)
 
