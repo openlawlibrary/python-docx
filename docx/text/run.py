@@ -10,6 +10,7 @@ import copy
 from ..enum.style import WD_STYLE_TYPE
 from ..enum.text import WD_BREAK
 from .font import Font
+from ..oxml.shared import check_not_linked
 from ..shape import InlineShape
 from ..shared import Parented
 from docx.bookmark import BookmarkParent
@@ -143,6 +144,7 @@ class Run(Parented, BookmarkParent):
         Return reference to this run after removing all its content. All run
         formatting is preserved.
         """
+        check_not_linked(self._r)
         self._r.clear_content()
         return self
 
@@ -214,9 +216,12 @@ class Run(Parented, BookmarkParent):
 
         Assigning text to this property has the reverse effect, translating
         each ``\\t`` character to a ``<w:tab/>`` element, each ``\\n`` to a
-        ``<w:br/>`` and each ``\\r`` to a ``<w:cr/>`` element. Any existing run content
-        is replaced, except that content that is not text, such as a picture
-        or a note reference, keeps its place. Run formatting is preserved.
+        ``<w:br/>`` and each ``\\r`` to a ``<w:cr/>`` element. Any existing run
+        content is replaced, except that content that is not text, such as a
+        picture or a note reference, keeps its place. Run formatting is
+        preserved. Raises |ValueError| when the run is in a content control
+        that shows data from elsewhere, because Word would not show the new
+        text. ``Paragraph.replace_text`` can change it with *force*.
         """
         return self._r.text
 

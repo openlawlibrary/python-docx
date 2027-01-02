@@ -8,6 +8,7 @@ from __future__ import absolute_import, print_function, unicode_literals
 
 from .blkcntnr import BlockItemContainer
 from .enum.style import WD_STYLE_TYPE
+from .oxml.shared import check_not_linked
 from .oxml.simpletypes import ST_Merge
 from .shared import Inches, lazyproperty, Parented
 from docx.bookmark import BookmarkParent
@@ -364,6 +365,7 @@ class _Cell(BlockItemContainer):
         existing content or revisions are replaced.
         """
         tc = self._tc
+        check_not_linked(tc)
         tc.clear_content()
         p = tc.add_p()
         r = p.add_r()

@@ -299,9 +299,6 @@ class DescribeSdt_WithAField(object):
 
 class DescribeSdt_WithALinkedControl(object):
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit of a control that shows data from elsewhere is lost in Word')
     def it_cannot_be_cleared_with_a_linked_control_in_it(self):
         paragraph = _p(
             '<w:sdt><w:sdtContent>%s<w:sdt><w:sdtPr><w:dataBinding/></w:sdtPr>'
