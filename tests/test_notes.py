@@ -18,7 +18,6 @@ from docx.oxml import parse_xml
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
-from docx.oxml.exceptions import XmlchemyError
 from docx.oxml.ns import qn
 
 from .unitutil.cxml import element, xml
@@ -488,9 +487,6 @@ class DescribeNoteProperties(object):
         ('start_value', 'restart_location'),
         ('restart_location', 'start_value'),
     ])
-    @pytest.mark.xfail(
-        raises=XmlchemyError,
-        reason='a restart is allowed only with the start number 1')
     def it_writes_a_start_number_with_a_restart(self, names, kind):
         # Word shows "Seventh" for the first note of such a section
         values = {'start_value': 7, 'restart_location': 'eachSect'}
@@ -510,8 +506,6 @@ class DescribeNoteProperties(object):
         ((None, 5, 3),    ['1', '2', '7', '8', '7', '8']),
         ((5, None, None), ['5', '6', '3', '4', '5', '6']),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the start number is used only with a restart')
     def it_adds_the_start_number_of_each_section_to_the_count(
             self, starts, expected):
         # Word shows 7 for the third note if its section starts at 5. The
@@ -542,9 +536,6 @@ class DescribeNoteProperties(object):
         ('numbering_start_value', 'numStart', 3),
         ('numbering_restart_location', 'numRestart', 'continuous'),
     ])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='it writes the default, which overrides the document')
     def it_uses_the_document_again_when_a_property_is_set_to_None(
             self, name, tag, value, kind):
         # 17.11.5 and 17.11.11
@@ -559,7 +550,6 @@ class DescribeNoteProperties(object):
         assert sectPr.xpath('w:%sPr/w:%s' % (kind, tag)) == []
         assert _marks(document, kind) == {2: 'E'}
 
-    @pytest.mark.xfail(raises=AssertionError, reason='it writes the start number 1 too')
     def it_keeps_the_start_number_of_the_document_with_continuous_numbers(
             self, kind):
         document = _document_with('{2},w:sectPr', kind)
@@ -618,14 +608,10 @@ class DescribeNoteProperties(object):
             'w:numFmt{w:val=upperRoman},w:numStart{w:val=3},'
             'w:numRestart{w:val=continuous})')
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the default of a footnote is given')
     def it_has_lowerRoman_as_the_default_format_of_endnotes(self):
         # Word shows this, and the marks have it; 17.11.17 has decimal
         assert element('w:sectPr').endnote_number_format == 'lowerRoman'
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the start number is used only with a restart')
     def it_adds_a_start_number_to_numbers_that_do_not_restart(self):
         # Word shows 7 for the third note if its section starts at 5
         document = Document()
@@ -864,8 +850,6 @@ class DescribeNoteReferenceMarks(object):
         # the degree sign in the Symbol font
         assert _marks(document, kind) == {2: '°'}
 
-    @pytest.mark.xfail(
-        raises=(AttributeError, TypeError), reason='w:char is taken as required')
     def it_has_the_note_of_a_custom_mark_with_an_invalid_symbol(self, kind):
         # w:char is optional (17.3.3.30), so the symbol shows nothing
         document = _document_with('{2}', kind)
@@ -876,9 +860,6 @@ class DescribeNoteReferenceMarks(object):
         assert _marks(document, kind) == {2: ''}
         assert len(_notes(document, kind)) == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='only the text of the next run is read, not its symbols')
     def it_uses_a_symbol_in_the_next_run_as_a_custom_mark(self, kind):
         document = _document_with(
             'w:p/(w:r/w:{kind}Reference{{w:id=2,w:customMarkFollows=1}},'

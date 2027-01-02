@@ -10,7 +10,6 @@ from warnings import warn
 
 from docx.enum.section import WD_HEADER_FOOTER, WD_ORIENTATION, WD_SECTION_START
 from docx.oxml.blkcntnr import CT_BlockContainer
-from docx.oxml.exceptions import XmlchemyError
 from docx.oxml.simpletypes import ST_SignedTwipsMeasure, ST_TwipsMeasure, XsdString, ST_FtnPos, ST_NumberFormat, ST_RestartNumber
 from docx.oxml.xmlchemy import (
     BaseOxmlElement,
@@ -91,6 +90,31 @@ class CT_PageSz(BaseOxmlElement):
     orient = OptionalAttribute(
         'w:orient', WD_ORIENTATION, default=WD_ORIENTATION.PORTRAIT
     )
+
+
+def note_property(kind, name, default=None):
+    """
+    Return a property for the ``w:val`` of the child *name* of the
+    ``<w:footnotePr>`` or ``<w:endnotePr>`` of a ``<w:sectPr>`` or the
+    ``<w:settings>``, as *kind* says.
+    It gives *default* if the element is not there. |None| removes the
+    element, so that a section uses the setting of the document.
+    """
+    def get(self):
+        notePr = getattr(self, kind + 'Pr')
+        child = getattr(notePr, name) if notePr is not None else None
+        return default if child is None else child.val
+
+    def set_(self, value):
+        if value is None:
+            notePr = getattr(self, kind + 'Pr')
+            if notePr is not None:
+                getattr(notePr, '_remove_' + name)()
+            return
+        notePr = getattr(self, 'get_or_add_%sPr' % kind)()
+        getattr(notePr, 'get_or_add_' + name)().val = value
+
+    return property(get, set_)
 
 
 class CT_SectPr(BaseOxmlElement):
@@ -176,194 +200,18 @@ class CT_SectPr(BaseOxmlElement):
         pgMar = self.get_or_add_pgMar()
         pgMar.footer = value
 
-    @property
-    def footnote_number_format(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numFmt>`` child
-        element of ``<w:footnotePr>`` element, as a |String|, or |'decimal'| if either the element or the
-        attribute is not present.
-        """
-        fPr = self.footnotePr
-        if fPr is None or fPr.numFmt is None:
-            return 'decimal'
-        return fPr.numFmt.val
+    footnote_number_format = note_property('footnote', 'numFmt', 'decimal')
+    footnote_numbering_restart_location = note_property(
+        'footnote', 'numRestart', 'continuous')
+    footnote_numbering_start_value = note_property('footnote', 'numStart', 1)
+    footnote_position = note_property('footnote', 'pos', 'pageBottom')
 
-    @footnote_number_format.setter
-    def footnote_number_format(self, value):
-        if value is None:
-            value = 'decimal'
-        fPr = self.get_or_add_footnotePr()
-        numFmt = fPr.get_or_add_numFmt()
-        numFmt.val = value
-
-    @property
-    def footnote_numbering_restart_location(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numRestart>`` child
-        element of ``<w:footnotePr>`` element, as a |String|, or |'continuous'| if either the element or the
-        attribute is not present.
-        This property is tied with ``<w:numStart>``.
-        """
-        fPr = self.footnotePr
-        if fPr is None or fPr.numRestart is None:
-            return 'continuous'
-        return fPr.numRestart.val
-
-    @footnote_numbering_restart_location.setter
-    def footnote_numbering_restart_location(self, value):
-        # this property must have an appropriate ``<w:numStart>`` property.
-        if value is None:
-            value = 'continuous'
-        numStartValue = self.footnote_numbering_start_value
-        if value != 'continuous' and numStartValue != 1:
-            raise XmlchemyError( "When ``<w:numRestart> is not 'continuous', then ``<w:numStart>`` must be 1.")
-        fPr = self.get_or_add_footnotePr()
-        numStart = fPr.get_or_add_numStart()
-        numRestart = fPr.get_or_add_numRestart()
-        numStart.val = numStartValue
-        numRestart.val = value
-
-    @property
-    def footnote_numbering_start_value(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numStart>`` child
-        element of ``<w:footnotePr>`` element, as a |Number|, or |1| if either the element or the
-        attribute is not present.
-        This property is tied with ``<w:numRestart>``.
-        """
-        fPr = self.footnotePr
-        if fPr is None or fPr.numStart is None:
-            return 1
-        return fPr.numStart.val
-
-    @footnote_numbering_start_value.setter
-    def footnote_numbering_start_value(self, value):
-        # this property must have an appropriate ``<w:numRestart>`` property.
-        if value is None:
-            value = 1
-        numRestartValue = self.footnote_numbering_restart_location
-        if value != 1 and numRestartValue != 'continuous':
-            raise XmlchemyError( "When ``<w:numStart> is not 1, then ``<w:numRestart>`` must be 'continuous'.")
-        fPr = self.get_or_add_footnotePr()
-        numStart = fPr.get_or_add_numStart()
-        numRestart = fPr.get_or_add_numRestart()
-        numStart.val = value
-        numRestart.val = numRestartValue
-
-    @property
-    def footnote_position(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:pos>`` child
-        element of ``<w:footnotePr>`` element, as a |String|, or |'pageBottom'| if either the element or the
-        attribute is not present.
-        """
-        fPr = self.footnotePr
-        if fPr is None or fPr.pos is None:
-            return 'pageBottom'
-        return fPr.pos.val
-
-    @footnote_position.setter
-    def footnote_position(self, value):
-        if value is None:
-            value = 'pageBottom'
-        fPr = self.get_or_add_footnotePr()
-        pos = fPr.get_or_add_pos()
-        pos.val = value
-
-    @property
-    def endnote_number_format(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numFmt>`` child
-        element of ``<w:endnotePr>`` element, as a |String|, or |'decimal'| if either the element or the
-        attribute is not present.
-        """
-        ePr = self.endnotePr
-        if ePr is None or ePr.numFmt is None:
-            return 'decimal'
-        return ePr.numFmt.val
-
-    @endnote_number_format.setter
-    def endnote_number_format(self, value):
-        if value is None:
-            value = 'decimal'
-        ePr = self.get_or_add_endnotePr()
-        numFmt = ePr.get_or_add_numFmt()
-        numFmt.val = value
-
-    @property
-    def endnote_numbering_restart_location(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numRestart>`` child
-        element of ``<w:endnotePr>`` element, as a |String|, or |'continuous'| if either the element or the
-        attribute is not present.
-        This property is tied with ``<w:numStart>``.
-        """
-        ePr = self.endnotePr
-        if ePr is None or ePr.numRestart is None:
-            return 'continuous'
-        return ePr.numRestart.val
-
-    @endnote_numbering_restart_location.setter
-    def endnote_numbering_restart_location(self, value):
-        # this property must have an appropriate ``<w:numStart>`` property.
-        if value is None:
-            value = 'continuous'
-        numStartValue = self.endnote_numbering_start_value
-        if value != 'continuous' and numStartValue != 1:
-            raise XmlchemyError("When ``<w:numRestart> is not 'continuous', then ``<w:numStart>`` must be 1.")
-        ePr = self.get_or_add_endnotePr()
-        numStart = ePr.get_or_add_numStart()
-        numRestart = ePr.get_or_add_numRestart()
-        numStart.val = numStartValue
-        numRestart.val = value
-
-    @property
-    def endnote_numbering_start_value(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:numStart>`` child
-        element of ``<w:endnotePr>`` element, as a |Number|, or |1| if either the element or the
-        attribute is not present.
-        This property is tied with ``<w:numRestart>``.
-        """
-        ePr = self.endnotePr
-        if ePr is None or ePr.numStart is None:
-            return 1
-        return ePr.numStart.val
-
-    @endnote_numbering_start_value.setter
-    def endnote_numbering_start_value(self, value):
-        # this property must have an appropriate ``<w:numRestart>`` property.
-        if value is None:
-            value = 1
-        numRestartValue = self.endnote_numbering_restart_location
-        if value != 1 and numRestartValue != 'continuous':
-            raise XmlchemyError("When ``<w:numStart> is not 1, then ``<w:numRestart>`` must be 'continuous'.")
-        ePr = self.get_or_add_endnotePr()
-        numStart = ePr.get_or_add_numStart()
-        numRestart = ePr.get_or_add_numRestart()
-        numStart.val = value
-        numRestart.val = numRestartValue
-
-    @property
-    def endnote_position(self):
-        """
-        The value of the ``w:val`` attribute in the ``<w:pos>`` child
-        element of ``<w:endnotePr>`` element, as a |String|, or |'docEnd'| if either the element or the
-        attribute is not present.
-        Valid values: 'sectEnd', 'docEnd'
-        """
-        ePr = self.endnotePr
-        if ePr is None or ePr.pos is None:
-            return 'docEnd'
-        return ePr.pos.val
-
-    @endnote_position.setter
-    def endnote_position(self, value):
-        if value is None:
-            value = 'docEnd'
-        ePr = self.get_or_add_endnotePr()
-        pos = ePr.get_or_add_pos()
-        pos.val = value
+    # Word shows lowerRoman, although the default in 17.11.17 is decimal
+    endnote_number_format = note_property('endnote', 'numFmt', 'lowerRoman')
+    endnote_numbering_restart_location = note_property(
+        'endnote', 'numRestart', 'continuous')
+    endnote_numbering_start_value = note_property('endnote', 'numStart', 1)
+    endnote_position = note_property('endnote', 'pos', 'docEnd')
 
     def get_footerReference(self, type_):
         """Return footerReference element of *type_* or None if not present."""

@@ -69,14 +69,16 @@ def custom_mark(reference):
     after the reference in its run, or else the text of the next run. The
     mark can be a symbol (``w:sym``).
     """
-    text = ''
-    for sibling in reference.itersiblings(qn('w:t'), qn('w:sym')):
-        text += sibling.readSymbol if sibling.tag == qn('w:sym') else sibling.text or ''
-    run = reference.getparent().getnext()
-    while not text and run is not None:
-        if run.tag == qn('w:r'):
-            return ''.join(t.text or '' for t in run.iter(qn('w:t')))
-        run = run.getnext()
+    def text_of(elements):
+        return ''.join(
+            el.readSymbol if el.tag == qn('w:sym') else el.text or ''
+            for el in elements)
+
+    tags = qn('w:t'), qn('w:sym')
+    text = text_of(reference.itersiblings(*tags))
+    if not text:
+        run = next(reference.getparent().itersiblings(qn('w:r')), None)
+        text = text_of(run.iter(*tags)) if run is not None else ''
     return text
 
 
@@ -90,8 +92,9 @@ def note_reference_marks(body, settings):
     shows its own text and takes no number. A reference in a deleted
     revision does not count. Word restarts the numbers on each page for
     ``numRestart="eachPage"``; that needs the page layout, so here the
-    numbers continue. A ``numStart`` in a later section applies only when
-    that section restarts the numbers (``eachSect``). A reference in a text
+    numbers continue. The ``numStart`` of a section is added to the count of
+    all the notes so far: with 5, the third note of the document shows 7. The
+    count starts again in a section with ``eachSect``. A reference in a text
     box has no mark and does not count: Word does not show it.
     """
     document_properties = {
@@ -117,7 +120,7 @@ def note_reference_marks(body, settings):
 
     section = 0
     properties = section_properties(section)
-    counters = {kind: properties[kind]['numStart'] for kind in properties}
+    counters = dict.fromkeys(properties, 0)
     marks = {'footnote': {}, 'endnote': {}}
     for paragraph, section_break in zip(paragraphs, breaks):
         for reference in paragraph.iter(*NOTE_REFERENCES):
@@ -128,13 +131,15 @@ def note_reference_marks(body, settings):
             if reference.customMarkFollows:
                 mark = custom_mark(reference)
             else:
-                mark = format_note_number(counters[kind], properties[kind]['numFmt'])
+                mark = format_note_number(
+                    counters[kind] + properties[kind]['numStart'],
+                    properties[kind]['numFmt'])
                 counters[kind] += 1
             marks[kind][reference.id] = mark
-        if section_break is not None and section + 1 < len(sections):
+        if section_break is not None:
             section += 1
             properties = section_properties(section)
             for kind in properties:
                 if properties[kind]['numRestart'] == 'eachSect':
-                    counters[kind] = properties[kind]['numStart']
+                    counters[kind] = 0
     return marks['footnote'], marks['endnote']
