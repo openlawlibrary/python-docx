@@ -11,6 +11,8 @@ from .ns import qn
 from .simpletypes import ST_DecimalNumber, ST_OnOff, ST_String
 from .xmlchemy import BaseOxmlElement, OptionalAttribute, RequiredAttribute
 
+#: What is in one of these was deleted or moved away in a tracked change.
+DELETED = (qn('w:del'), qn('w:moveFrom'))
 #: The elements in a paragraph, besides a hyperlink, whose runs are runs of the
 #: paragraph. Tracked changes are read as accepted.
 _RUN_CONTAINERS = tuple(qn(tag) for tag in (

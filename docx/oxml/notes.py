@@ -14,6 +14,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 
 from .ns import qn
 from .numbering import CT_Numbering, _format_value
+from .shared import DELETED
 
 #: Word's defaults: footnotes 1, 2, 3; endnotes i, ii, iii.
 DEFAULT_NOTE_PROPERTIES = {
@@ -25,9 +26,6 @@ NOTE_REFERENCES = {
     qn('w:footnoteReference'): 'footnote',
     qn('w:endnoteReference'): 'endnote',
 }
-
-#: A reference in a deleted revision does not show.
-DELETED = (qn('w:del'), qn('w:moveFrom'))
 
 #: Word does not show a note reference that is in a text box, and does not
 #: count it.

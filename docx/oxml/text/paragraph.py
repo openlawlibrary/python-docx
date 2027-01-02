@@ -10,15 +10,13 @@ from itertools import takewhile
 from .run import (
     changed_characters, shows_content, shows_nothing, surrounded_hyphens)
 from ..ns import qn
-from ..shared import allow_edit, iter_runs
+from ..shared import DELETED, allow_edit, iter_runs
 from ..xmlchemy import (
     BaseOxmlElement, OxmlElement, ZeroOrMore, ZeroOrOne, remove_within
 )
 
 
-#: Content in these elements is not there when the tracked changes are
-#: accepted.
-_DELETED = (qn('w:del'), qn('w:moveFrom'))
+#: Content in these elements was added or moved here in a tracked change.
 _INSERTED = (qn('w:ins'), qn('w:moveTo'))
 #: The elements around runs that are of no use without them. A content
 #: control is not one of them: it stays as a place to fill in.
@@ -31,16 +29,18 @@ _RANGE_STARTS = tuple(qn(tag) for tag in (
     'w:bookmarkStart', 'w:commentRangeStart', 'w:moveToRangeStart',
     'w:moveFromRangeStart', 'w:permStart', 'w:proofErr'))
 #: The tracked changes of the mark of a paragraph.
-_MARK_CHANGES = _DELETED + _INSERTED
+_MARK_CHANGES = DELETED + _INSERTED
 #: The ids of a paragraph (w14:paraId and w14:textId).
 _W14 = '{http://schemas.microsoft.com/office/word/2010/wordml}'
 _RPR = qn('w:rPr')
 _R = qn('w:r')
+_HYPERLINK = qn('w:hyperlink')
 _TXBXCONTENT = qn('w:txbxContent')
 _P = qn('w:p')
 #: The elements that a field cannot start or end outside of.
 _STORIES = tuple(qn(tag) for tag in (
     'w:txbxContent', 'w:footnote', 'w:endnote'))
+_SDT = qn('w:sdt')
 _SYM = qn('w:sym')
 _BREAKS = (qn('w:br'), qn('w:cr'))
 _FLDCHAR = qn('w:fldChar')
@@ -176,6 +176,25 @@ class CT_P(BaseOxmlElement):
         """
         return [ref.id for ref in self._iter_shown(qn('w:endnoteReference'))]
 
+    @property
+    def shown_hyperlinks(self):
+        """
+        The ``<w:hyperlink>`` elements of this paragraph, also those in
+        another element, such as a content control.
+        """
+        return list(self._iter_shown(_HYPERLINK))
+
+    @property
+    def shown_sdts(self):
+        """
+        The ``<w:sdt>`` elements of this paragraph, also those in another
+        element, such as a hyperlink. One in another ``<w:sdt>`` belongs to
+        that one, so it is not included.
+        """
+        return [
+            sdt for sdt in self._iter_shown(_SDT)
+            if next(sdt.iterancestors(_SDT, _P)) is self]
+
     def _iter_shown(self, tag):
         """
         Generate the *tag* elements of this paragraph in document order.
@@ -185,9 +204,10 @@ class CT_P(BaseOxmlElement):
         it belongs to the text box.
         """
         for el in self.iter(tag):
-            if next(el.iterancestors(qn('w:p'))) is not self:
+            # a text box can hold a content control that is in no paragraph
+            if next(el.iterancestors(_P, _TXBXCONTENT)) is not self:
                 continue
-            if not any(ancestor.tag in _DELETED for ancestor in el.iterancestors()):
+            if not any(ancestor.tag in DELETED for ancestor in el.iterancestors()):
                 yield el
 
     def lvl_from_para_props(self, numbering_el, styles_cache=None):
