@@ -297,9 +297,6 @@ class DescribeParagraph_image_parts(object):
         assert paragraph.image_parts[0].descr == expected
         assert len(paragraph.image_parts) == count
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a linked picture is read as if it were in the document')
     def it_does_not_open_the_file_of_a_linked_picture(
             self, tmp_path, monkeypatch):
         paragraph = _linked_picture(tmp_path)
@@ -309,9 +306,6 @@ class DescribeParagraph_image_parts(object):
             paragraph.image_parts
         assert os.getcwd() == before
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a linked picture is read as if it were in the document')
     def it_has_the_embedded_copy_of_a_linked_picture(self, tmp_path):
         # 20.1.8.13: r:embed is a picture in the file, r:link one outside it
         (tmp_path / 'a.png').write_bytes(b'other')
