@@ -40,6 +40,13 @@ class DescribeTabStop(object):
         tab_stop.alignment = value
         assert tab_stop._element.xml == expected_xml
 
+    @pytest.mark.parametrize('val, expected', [
+        ('clear', True), ('left', False), ('decimal', False),
+    ])
+    def it_knows_whether_it_is_cleared(self, val, expected):
+        tab_stop = TabStop(element('w:tab{w:val=%s,w:pos=42}' % val))
+        assert tab_stop.is_clear is expected
+
     def it_knows_its_leader(self, leader_get_fixture):
         tab_stop, expected_value = leader_get_fixture
         assert tab_stop.leader == expected_value
