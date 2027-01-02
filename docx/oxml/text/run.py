@@ -7,7 +7,7 @@ Custom element classes related to text runs (CT_R).
 import copy
 import re
 from difflib import SequenceMatcher
-from itertools import accumulate, groupby
+from itertools import accumulate
 from os.path import commonprefix
 
 from .. import OxmlElement
@@ -30,6 +30,8 @@ _CHARACTERS = {
     qn('w:tab'): '\t', qn('w:br'): '\n', qn('w:cr'): '\r',
     qn('w:noBreakHyphen'): '-',
 }
+#: The types of a text field of a form whose text Word computes.
+_COMPUTED = {'calculated', 'currentDate', 'currentTime'}
 _SHOWS_NOTHING = (_RPR, qn('w:lastRenderedPageBreak'))
 
 
@@ -52,24 +54,26 @@ def shows_content(child):
 
 def changed_characters(contents, ranges, states):
     """
-    Return a dict with the new text for the position of each character that
-    changes when each ``(start, end, new_text)`` in *ranges* replaces a part of
-    the text of *contents*, which is as ``iter_text`` gives it. Only what
-    differs changes, and nothing outside the range. New text of the same length
-    replaces the old character by character, and any other goes to the first
-    character that changes. New text for characters in and outside a field, as
-    *states* of ``CT_P.field_states`` says, goes outside it, because the next
-    update of the field would remove it. But if it has the result of the
-    field, it goes into the field, which is an edit that Word would undo.
+    Return ``(changes, cuts_field)``. *changes* is a dict with the new text
+    for the position of each character that changes when each ``(start, end,
+    new_text)`` in *ranges* replaces a part of the text of *contents*, which
+    is as ``iter_text`` gives it. Only what differs changes, and nothing
+    outside the range. New text of the same length replaces the old character
+    by character, and any other goes to the first character that changes, but
+    not into a field if other characters that change are outside it, as
+    *states* of ``CT_P.field_states`` says. *cuts_field* is true if it is not
+    known which part of the new text is for a field: see ``_cuts_field``.
     """
     text = ''.join(child_text for _, child_text in contents)
-    in_field = [
-        bool(states) and states[child][1] > 0
+    places = [
+        states[child][1] if states else ()
         for child, child_text in contents for _ in child_text]
+    open_fields = states[contents[-1][0]][1] if states and contents else ()
     marks = {
         child_text for child, child_text in contents
         if child_text and child.tag != _T}
     changes = {}
+    cuts_field = False
     for first, last, whole_text in ranges:
         for start, end, new_text in _changed_ranges(
                 marks, text[first:last], whole_text, first):
@@ -80,50 +84,58 @@ def changed_characters(contents, ranges, states):
             start, end = start + before, end - after
             new_text = new_text[before:len(new_text) - after]
             if start == end and new_text:
-                # nothing goes, so the new text joins a character next to it,
-                # but not one in a field if the other is outside
-                position = min(
-                    (i for i in (start - 1, start) if first <= i < last),
-                    key=in_field.__getitem__)
+                # nothing goes, so the new text joins a character next to it
+                position = _outer_position(
+                    [i for i in (start - 1, start) if first <= i < last],
+                    places)
+                if position is None:
+                    position, cuts_field = start, True
                 char = changes.get(position, text[position])
                 changes[position] = (
                     char + new_text if position < start else new_text + char)
                 continue
-            crosses_field = len(set(in_field[start:end])) > 1
             by_character = {
                 i: char for i, char in zip(range(start, end), new_text)
                 if char != text[i]}
-            if len(new_text) == end - start and not (
-                    crosses_field and any(in_field[i] for i in by_character)):
+            if len(new_text) == end - start and len(
+                    {places[i] for i in by_character}) < 2:
                 changes.update(by_character)
             elif start < end:
                 changes.update(dict.fromkeys(range(start, end), ''))
-                position = start
-                if crosses_field:
-                    # the result of a field in the new text belongs to the
-                    # field, so that is a change of the field
-                    result = next((
-                        i for i, result in _results_in(
-                            start, end, text, in_field)
-                        if result in new_text), None)
-                    position = (
-                        in_field.index(False, start) if result is None
-                        else result)
-                changes[position] = new_text
-    return changes
+                position = _outer_position(range(start, end), places)
+                if new_text and (position is None or _cuts_field(
+                        start, end, new_text, text, places, open_fields)):
+                    cuts_field = True
+                changes[start if position is None else position] = new_text
+    return changes, cuts_field
 
 
-def _results_in(start, end, text, in_field):
+def _outer_position(positions, places):
     """
-    Generate the position and the text of each result of a field in *text*
-    from *start* to *end*, but not of one that is blank.
+    Return the first of *positions* that is only in the fields that all of
+    them are in, or None, such as for two fields with no text between them.
+    *places* has the fields that each position is in, outermost first.
     """
-    for is_result, positions in groupby(
-            range(start, end), in_field.__getitem__):
-        positions = list(positions)
-        result = text[positions[0]:positions[-1] + 1].strip()
-        if is_result and result:
-            yield positions[0], result
+    common = commonprefix([places[i] for i in positions])
+    return next((i for i in positions if places[i] == common), None)
+
+
+def _cuts_field(start, end, new_text, text, places, open_fields):
+    """
+    Whether *new_text* for the part of *text* from *start* to *end* replaces an
+    edge of a field that has other text too, or has the text of a field that
+    goes. One of *open_fields* goes on after *text*.
+    """
+    common = commonprefix(places[start:end])
+    for field in set().union(*places[start:end]).difference(common):
+        positions = [i for i, place in enumerate(places) if field in place]
+        result = ''.join(text[i] for i in positions).strip()
+        if (
+                field in open_fields
+                or positions[0] < start or positions[-1] >= end
+                or result and result in new_text):
+            return True
+    return False
 
 
 def surrounded_hyphens(contents, ranges, changes):
@@ -399,10 +411,10 @@ class CT_R(BaseOxmlElement):
             self.insert_text(0, text)
             return
         check_not_linked(self)
-        changes = changed_characters(
-            contents, [(0, len(old), text)], self._field_states)
-        if p is not None:
-            p.check_can_change(self, changes)
+        changes = (
+            p.changes_in_run(self, text)
+            if p is not None and p.is_in_field(self)
+            else changed_characters(contents, [(0, len(old), text)], None)[0])
         # a run without a mark is inside or outside a field as a whole, so only
         # one that loses all its text can empty a field
         can_empty = p is not None and (
@@ -476,7 +488,7 @@ class CT_R(BaseOxmlElement):
             if end < position:
                 continue
             is_begin = child.get(_FLDCHARTYPE) == 'begin'
-            depth = states[child][1] - is_begin
+            depth = len(states[child][1]) - is_begin
             if fewest is None or depth < fewest or (
                     is_begin and depth == fewest):
                 fewest = depth
@@ -555,6 +567,21 @@ class CT_FldChar(BaseOxmlElement):
     fldData = ZeroOrOne('w:fldData')
     ffData = ZeroOrOne('w:ffData')
     numberingChange = ZeroOrOne('w:numberingChange')
+
+    def keeps_result(self, code):
+        """
+        Whether Word keeps the text of the result when it updates the field
+        that starts here and has the field *code*: a locked field, the text
+        of a link, or what the user types in a form.
+        """
+        if self.get(qn('w:fldLock')) in ('1', 'true', 'on'):
+            return True
+        name = code.split()[0].upper() if code.strip() else ''
+        if name == 'FORMTEXT':
+            types = self.xpath('w:ffData/w:textInput/w:type/@w:val')
+            return not _COMPUTED.intersection(types)
+        return name == 'HYPERLINK'
+
 
 class _RunContentAppender(object):
     """

@@ -215,6 +215,24 @@ class DescribeRun_InAField(object):
         assert paragraph.run_text == '7'
         assert paragraph._p.has_fields
 
+    def it_cannot_get_text_in_the_code_of_a_field_without_a_result(self):
+        paragraph = _p(_B + _code('PAGE') + _S + _E)
+        with pytest.raises(ValueError):
+            paragraph.runs[1].add_text('7')
+        assert paragraph.run_text == ''
+
+    def it_can_give_a_field_its_first_result_after_another_field(self):
+        field = _B + _code('PAGE') + _S + '%s' + _E
+        paragraph = _p(field % _text('1') + field % '<w:r/>')
+        paragraph.runs[8].add_text('7')
+        assert paragraph.run_text == '17'
+
+    def it_can_be_cleared_if_it_shows_nothing(self):
+        paragraph = _p(_B + _code('PAGE') + _S + _text('') + _text('1') + _E)
+        paragraph.runs[3].clear()
+        assert paragraph.run_text == '1'
+        assert paragraph._p.has_fields
+
     def it_can_build_a_field(self):
         paragraph = _p(_text('Page '))
         paragraph.add_run().add_fldChar('begin')
@@ -341,3 +359,329 @@ class DescribeParagraph_WithAField(object):
         else:
             paragraph.replace_chars(*pairs)
             assert paragraph.run_text == expected
+
+
+def _field(code, result, lock='', data=''):
+    """A field with *result*, with attributes and children for its begin."""
+    begin = (
+        '<w:r><w:fldChar w:fldCharType="begin"%s>%s</w:fldChar></w:r>'
+        % (lock, data))
+    return begin + _code(code) + _S + result + _E
+
+
+_LOCKED = ' w:fldLock="true"'
+_FORM_TEXT = (
+    '<w:ffData><w:textInput><w:type w:val="%s"/></w:textInput></w:ffData>')
+
+
+class DescribeParagraph_WithAFieldThatKeepsItsText(object):
+    """
+    Word does not replace the text of these fields when it updates fields: a
+    locked field (17.16.18), the text that the user typed in a form and the
+    text of a link.
+    """
+
+    KEPT = [
+        pytest.param(('REF x', _LOCKED), id='locked'),
+        pytest.param(('REF x', ' w:fldLock="1"'), id='locked by 1'),
+        pytest.param(('REF x', ' w:fldLock="on"'), id='locked by on'),
+        pytest.param(('FORMTEXT',), id='form'),
+        pytest.param(
+            ('FORMTEXT', '', '<w:ffData><w:name w:val="calculated"/></w:ffData>'),
+            id='name of a form'),
+        pytest.param(('FORMTEXT', '', _FORM_TEXT % 'number'), id='form number'),
+        pytest.param((' HYPERLINK "https://example.com"',), id='link'),
+        pytest.param((' hyperlink \\l "x"',), id='lower case'),
+    ]
+    UPDATED = [
+        pytest.param(('REF x',), id='reference'),
+        pytest.param(('REF x', ' w:fldLock="false"'), id='unlocked'),
+        pytest.param(('REF HYPERLINK',), id='name of a bookmark'),
+        pytest.param(('',), id='no code'),
+        pytest.param(
+            ('FORMTEXT', '', _FORM_TEXT % 'calculated'), id='calculated'),
+        pytest.param(
+            ('FORMTEXT', '', _FORM_TEXT % 'currentDate'), id='current date'),
+        pytest.param(
+            ('FORMTEXT', '', _FORM_TEXT % 'currentTime'), id='current time'),
+    ]
+    EDITS = [
+        pytest.param(lambda p: p.replace_text('c', 'xy'), 'abxyde', id='replace_text'),
+        pytest.param(lambda p: p.remove_text(0, 2), 'cde', id='over the start'),
+        pytest.param(lambda p: p.replace_char('c', 'x'), 'abxde', id='replace_char'),
+        pytest.param(
+            lambda p: p.replace_chars(('b', 'x'), ('d', 'y')), 'axcye',
+            id='replace_chars'),
+        pytest.param(lambda p: p.insert_text(2, 'x'), 'abxcde', id='insert_text'),
+        pytest.param(lambda p: p.remove_text(2, 3), 'abde', id='remove_text'),
+        pytest.param(
+            lambda p: setattr(p.runs[4], 'text', 'x'), 'axe', id='text of a run'),
+        pytest.param(
+            lambda p: p.runs[4].add_text('x'), 'abcdxe', id='add_text'),
+    ]
+
+    @pytest.mark.parametrize('field', KEPT)
+    @pytest.mark.parametrize('edit, expected', EDITS)
+    def it_edits_the_text_and_keeps_the_field(self, edit, expected, field):
+        paragraph = self._paragraph(field)
+        marks = self._marks(paragraph)
+        edit(paragraph)
+        assert paragraph.run_text == expected
+        assert self._marks(paragraph) == marks
+
+    @pytest.mark.parametrize('field', UPDATED)
+    @pytest.mark.parametrize('edit, expected', EDITS)
+    def but_it_does_not_edit_the_text_of_a_field_that_word_updates(
+            self, edit, expected, field):
+        paragraph = self._paragraph(field)
+        before = paragraph._p.xml
+        with pytest.raises(ValueError):
+            edit(paragraph)
+        assert paragraph._p.xml == before
+
+    def it_edits_the_short_form_of_a_locked_field(self):
+        paragraph = _p(_text('a') + _simple(_text('bcd')).replace(
+            '<w:fldSimple', '<w:fldSimple' + _LOCKED))
+        paragraph.replace_text('c', 'x')
+        assert paragraph.run_text == 'abxd'
+
+    def it_reads_a_code_that_is_in_several_runs(self):
+        paragraph = _p(
+            _B + _code(' HYPER') + _code('LINK "a"') + _S + _text('bcd') + _E)
+        paragraph.replace_text('c', 'x')
+        assert paragraph.run_text == 'bxd'
+
+    def it_edits_a_link_around_a_field_that_word_updates(self):
+        paragraph = _p(_field(
+            'HYPERLINK \\l "x"',
+            _text('Title ') + _field('PAGEREF x', _text('78'))))
+        before = paragraph._p.xml
+        with pytest.raises(ValueError):
+            paragraph.replace_text('7', '9')
+        with pytest.raises(ValueError):
+            paragraph.insert_text(7, '9')
+        assert paragraph._p.xml == before
+        paragraph.replace_text('Title', 'Name')
+        paragraph.insert_text(5, 'x')
+        assert paragraph.run_text == 'Name x78'
+        assert len(self._marks(paragraph)) == 8
+
+    @pytest.mark.parametrize('outer', [('HYPERLINK "a"',), ('REF x', _LOCKED)])
+    def it_edits_a_link_inside_another_field_that_keeps_its_text(self, outer):
+        inner = _field('HYPERLINK "b"', _text('cd'))
+        # a field in the code is no part of the name of the field around it
+        code, *lock = outer
+        paragraph = _p(_field(code, _text('ab') + inner, *lock).replace(
+            _S, _field('REF y', _text('z')) + _S, 1))
+        assert paragraph.run_text == 'abcd'
+        paragraph.replace_text('c', 'x')
+        paragraph.replace_text('a', 'y')
+        assert paragraph.run_text == 'ybxd'
+
+    def it_inserts_text_beside_a_field_in_a_link_into_the_link(self):
+        paragraph = _p(_field(
+            'HYPERLINK "a"', _field('REF x', _text('b')) + _text('cd')))
+        paragraph.insert_text(1, 'x')
+        assert paragraph.run_text == 'bxcd'
+        paragraph.replace_text('x', 'y')  # it is not in the other field
+        assert len(self._marks(paragraph)) == 8
+
+    def it_stays_in_a_run_that_gets_another_text(self):
+        paragraph = _p(
+            '<w:r><w:fldChar w:fldCharType="begin"/>'
+            '<w:instrText>HYPERLINK "a"</w:instrText>'
+            '<w:fldChar w:fldCharType="separate"/><w:t>bcd</w:t>'
+            '<w:fldChar w:fldCharType="end"/><w:t>e</w:t></w:r>')
+        marks = self._marks(paragraph)
+        paragraph.runs[0].text = 'bxde'
+        assert paragraph.run_text == 'bxde'
+        assert self._marks(paragraph) == marks
+
+    @pytest.mark.parametrize('value', ['yes', ''])
+    def it_is_read_with_a_lock_that_is_not_valid(self, value):
+        paragraph = self._paragraph(('REF x', ' w:fldLock="%s"' % value))
+        assert paragraph.text == 'abcde'
+
+    def it_edits_a_link_in_a_later_paragraph_of_a_table_of_contents(self):
+        # like the plain text there: only the field of the paragraph is known
+        first, second = _add(
+            Document().element.body,
+            _B + _code('TOC') + _S + _field('HYPERLINK "a"', _text('One')),
+            _field('HYPERLINK "b"', _text('Two')) + _E)
+        with pytest.raises(ValueError, match='inside a field'):
+            first.replace_text('n', 'x')
+        second.replace_text('w', 'x')
+        assert second.run_text == 'Txo'
+
+    def but_it_does_not_edit_a_link_in_a_field_that_word_updates(self):
+        paragraph = _p(_field('TOC', _field('HYPERLINK "a"', _text('bcd'))))
+        with pytest.raises(ValueError):
+            paragraph.replace_text('c', 'x')
+        with pytest.raises(ValueError):
+            paragraph.insert_text(1, 'x')
+        assert paragraph.run_text == 'bcd'
+
+    def it_can_clear_one_of_its_runs(self):
+        paragraph = _p(_field('HYPERLINK "a"', _text('bc') + _text('d')))
+        paragraph.runs[3].clear()
+        assert paragraph.run_text == 'd'
+        assert len(self._marks(paragraph)) == 4
+
+    @pytest.mark.parametrize('index', [1, 2, 3, 5])
+    def but_it_cannot_clear_a_mark_or_the_code(self, index):
+        paragraph = self._paragraph(('HYPERLINK "a"',))
+        before = paragraph._p.xml
+        with pytest.raises(ValueError):
+            paragraph.runs[index].clear()
+        assert paragraph._p.xml == before
+
+    @pytest.mark.parametrize('index', [1, 2])
+    def it_gets_no_text_in_its_code(self, index):
+        paragraph = self._paragraph(('HYPERLINK "a"',))
+        with pytest.raises(ValueError):
+            paragraph.runs[index].add_text('x')
+        assert paragraph.run_text == 'abcde'
+
+    @pytest.mark.parametrize('field', KEPT)
+    @pytest.mark.parametrize('position', [1, 4])
+    def it_inserts_text_beside_it_outside_the_field(self, position, field):
+        paragraph = self._paragraph(field)
+        paragraph.insert_text(position, 'x')
+        paragraph.runs[4].clear()
+        assert paragraph.run_text == 'axe'
+
+    @pytest.mark.parametrize('field', KEPT)
+    def it_goes_with_all_its_text(self, field):
+        paragraph = self._paragraph(field)
+        paragraph.remove_text(1, 4)
+        assert paragraph.run_text == 'ae'
+        assert self._marks(paragraph) == []
+
+    @pytest.mark.parametrize('field', KEPT)
+    def it_is_not_split(self, field):
+        paragraph = self._paragraph(field)
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.split(2)
+        assert paragraph.run_text == 'abcde'
+
+    @pytest.mark.parametrize('field', KEPT)
+    def it_does_not_get_text_that_is_added_after_it(self, field):
+        paragraph = self._paragraph(field)
+        paragraph.replace_text('de', 'd, e')
+        assert paragraph.run_text == 'abcd, e'
+        assert paragraph.runs[4].text == 'bcd'
+
+    @pytest.mark.parametrize('before, text, after, old_text, new_text', [
+        ('See the ', 'Act', ' now', 'See the Act', 'See this District'),
+        ('Section ', '12(a)', '', 'Section 12(a)', 'Clause 14(a)'),
+        ('see ', 'the Act', ' of 1990', 'the Act of 1990', 'the Law from 2001'),
+        ('see ', 'the Act', ' of 1990', 'Act of', 'Law')])
+    def it_keeps_its_edges(self, before, text, after, old_text, new_text):
+        # which part of the new text is for the field is not known
+        paragraph = _p(
+            _text(before) + _field('HYPERLINK "a"', _text(text)) + _text(after))
+        xml = paragraph._p.xml
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.replace_text(old_text, new_text)
+        assert paragraph._p.xml == xml
+        paragraph.replace_text(old_text, new_text, force=True)
+        assert paragraph.run_text == (before + text + after).replace(
+            old_text, new_text)
+
+    @pytest.mark.parametrize('new_text', [
+        'See One and Two.', 'Two and One', 'One, Two', 'Other', 'OxeTxo'])
+    def it_does_not_get_text_for_the_field_next_to_it(self, new_text):
+        paragraph = _p(
+            _field('HYPERLINK "a"', _text('One'))
+            + _field('HYPERLINK "b"', _text('Two')))
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.replace_text('OneTwo', new_text)
+        assert len(self._marks(paragraph)) == 8
+
+    def it_keeps_its_edge_if_it_goes_on_in_another_paragraph(self):
+        paragraph = _p(
+            _text('see ') + _B + _code('HYPERLINK "a"') + _S + _text('Act'))
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.replace_text('see Act', 'read Law')
+        assert paragraph.run_text == 'see Act'
+
+    def it_keeps_its_edge_in_a_run_with_a_part_of_its_text(self):
+        paragraph = _p(
+            '<w:r><w:t>a</w:t><w:fldChar w:fldCharType="begin"/>'
+            '<w:instrText>HYPERLINK "a"</w:instrText>'
+            '<w:fldChar w:fldCharType="separate"/><w:t>bc</w:t></w:r>'
+            + _text('d') + _E)
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.runs[0].text = 'other'
+        assert paragraph.run_text == 'abcd'
+
+    def it_gets_text_with_force_around_another_field(self):
+        # the outer field goes on in another paragraph, so it stays
+        paragraph = _p(_B + _code('REF x') + _S + _field('REF y', _text('a')))
+        paragraph.insert_text(1, 'x', force=True)
+        assert paragraph.run_text == 'ax'
+
+    @pytest.mark.parametrize('before, text, after, new_text', [
+        ('Under Title 5, see the ', 'Act', '', 'Under Act 5, see the Act'),
+        ('Act 5 of ', 'Act', ' 1990', 'Law 5 of Act 1991'),
+        ('See the ', 'Act', ' now', 'See the Act today')])
+    def it_stays_if_its_text_does_not_change(
+            self, before, text, after, new_text):
+        paragraph = _p(
+            _text(before) + _field('HYPERLINK "a"', _text(text)) + _text(after))
+        paragraph.replace_text(before + text + after, new_text)
+        assert paragraph.run_text == new_text
+        assert paragraph.runs[4].text == text
+
+    @pytest.mark.parametrize('field', KEPT)
+    def but_it_is_an_error_if_new_text_around_it_has_its_text(self, field):
+        # which part of the new text is for the field is not known
+        paragraph = self._paragraph(field)
+        before = paragraph._p.xml
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.replace_text('abcde', 'x bcd y')
+        assert paragraph._p.xml == before
+        paragraph.replace_text('abcde', 'x bcd y', force=True)
+        assert paragraph.run_text == 'x bcd y'
+        assert self._marks(paragraph) == []
+
+    def but_it_is_an_error_if_two_fields_go_and_new_text_has_their_text(self):
+        paragraph = _p(
+            _text('x') + _field('HYPERLINK "a"', _text('One'))
+            + _field('HYPERLINK "b"', _text('Two')) + _text('y'))
+        with pytest.raises(ValueError, match='inside a field'):
+            paragraph.replace_text('xOneTwoy', 'One and Two')
+        assert len(self._marks(paragraph)) == 8
+
+    def it_can_lose_a_field_in_it_with_all_the_text_of_that(self):
+        link = _field(
+            'HYPERLINK \\l "x"',
+            _text('Title ') + _field('PAGEREF x', _text('78')))
+        paragraph = _p(link)
+        with pytest.raises(ValueError):
+            paragraph.replace_text('Title 78', 'See page 78 there')
+        assert len(self._marks(paragraph)) == 8
+        paragraph.replace_text('Title 78', 'Name')
+        assert paragraph.run_text == 'Name'
+        assert len(self._marks(paragraph)) == 4
+
+    def it_gets_no_text_if_there_is_other_text(self):
+        paragraph = _p(
+            _field('REF x', _text('ab')) + _field('HYPERLINK "a"', _text('cd'))
+            + _text('ef'))
+        paragraph.replace_text('abcdef', 'xyz')
+        assert paragraph.run_text == 'xyz'
+        assert self._marks(paragraph) == []
+
+    # helpers --------------------------------------------------------
+
+    @staticmethod
+    def _paragraph(field):
+        code, *rest = field
+        return _p(_text('a') + _field(code, _text('bcd'), *rest) + _text('e'))
+
+    @staticmethod
+    def _marks(paragraph):
+        return [
+            child.get(qn('w:fldCharType')) or child.text
+            for child in paragraph._p.iter(qn('w:fldChar'), qn('w:instrText'))]

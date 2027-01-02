@@ -301,6 +301,10 @@ class PictureProperties(object):
 
     @property
     def descr(self):
+        """
+        The alt text, or |None|. Set it to |None| to remove that of the picture
+        itself: a picture in a group then has the text of the group.
+        """
         descr = self._element.get(self._attribute)
         if not descr and self._group is not None:
             descr = self._group.get(self._attribute) or descr
@@ -308,7 +312,10 @@ class PictureProperties(object):
 
     @descr.setter
     def descr(self, text):
-        self._element.set(self._attribute, text)
+        if text is None:
+            self._element.attrib.pop(self._attribute, None)
+        else:
+            self._element.set(self._attribute, text)
 
 
 def picture_properties(picture):

@@ -329,7 +329,11 @@ class Paragraph(Parented, BookmarkParent):
 
         """
         for position in positions:
-            self._check_position(position, 1, len(self.run_text) - 1)
+            self._check_position(position)
+            if position in (0, len(self.run_text)):
+                raise ValueError(
+                    'a split at position %d leaves no text in a part'
+                    % position)
         self._check_can_split_at(positions, force)
         paras = [self]
         # from the last, so that the positions before it stay the same
@@ -338,11 +342,12 @@ class Paragraph(Parented, BookmarkParent):
         self._forget_list_items()
         return paras
 
-    @staticmethod
-    def _check_position(position, first, last):
-        if not first <= position <= last:
-            raise ValueError('position %d is not in the range %d to %d' % (
-                position, first, last))
+    def _check_position(self, position):
+        length = len(self.run_text)
+        if not 0 <= position <= length:
+            raise ValueError(
+                'position %d is not in run_text, which has %d characters and '
+                'does not have the list number' % (position, length))
 
     def _check_can_split_at(self, positions, force):
         """
@@ -387,10 +392,11 @@ class Paragraph(Parented, BookmarkParent):
         a symbol, which becomes plain text with *force*. See ``replace_text``
         for the text of a field or a content control.
         """
-        length = len(self.run_text)
-        end = length if end == -1 else end
-        self._check_position(start, 0, length - 1)
-        self._check_position(end, start + 1, length)
+        end = len(self.run_text) if end == -1 else end
+        self._check_position(start)
+        self._check_position(end)
+        if end <= start:
+            raise ValueError('the range %d to %d is empty' % (start, end))
         self._p.allow_edit_at((start, end), force)
         self._p.replace_ranges([(start, end, '')], force)
         return self
@@ -636,24 +642,28 @@ class Paragraph(Parented, BookmarkParent):
     def insert_text(self, position, new_text, force=False):
         """
         Inserts text at a given position in ``run_text``, which does not have
-        the list number. Text next to a complex field goes outside it.
-        Raises |ValueError| when the position is inside a field,
-        because the next update of the field would remove the text. With
-        *force*, all the fields of the paragraph become plain text instead,
-        but the text goes into a field that goes on in another paragraph. The
-        same goes for a position inside an unknown symbol. See
-        ``replace_text`` for content controls: text right after one counts as
-        text in it.
+        the list number. Text next to a complex field goes outside it, or at
+        least outside one that Word updates. Raises |ValueError| when the
+        position is inside a field that Word updates, because the update would
+        remove the text. With *force*, all the fields of the paragraph become
+        plain text instead, but the text goes into a field that goes on in
+        another paragraph. The same goes for a position inside an unknown
+        symbol. See ``replace_text`` for content controls. Text right after
+        one that shows data from elsewhere goes after it.
         """
         if not new_text:
             return self
-        self._check_position(position, 0, len(self.run_text))
+        self._check_position(position)
         self._p.expand_simple_fields()
         self._p.allow_edit_at((position,), force)
         target = self._p.run_to_insert(position)
         allow_edit(
             force, target and target[2], IN_FIELD, self._p.flatten_fields)
         target = self._p.run_to_insert(position)
+        new_r = target and self._p.add_run_after_controls(*target[:2])
+        if new_r is not None:
+            new_r.insert_text(0, new_text)
+            return self
         unlink_controls(
             linked_controls(target[0] if target else self._p), force)
         r, offset, _ = target or (self.add_run()._r, 0, False)
@@ -668,13 +678,21 @@ class Paragraph(Parented, BookmarkParent):
         change. New text of another length goes to the run where the first of
         them is.
 
-        Raises |ValueError| when Word would undo a change, because the text
-        comes from elsewhere:
+        Raises |ValueError| when Word would undo a change, or when it is not
+        known which part of the new text is for a field:
 
         * a part of the result of a complex field, such as a cross-reference.
           With *force*, all the fields of the paragraph become plain text,
           except one that goes on in another paragraph. A field that goes with
-          all its text is no such part, unless the new text still has it.
+          all its text is no such part. Nor is the text that Word keeps: that
+          of a locked field or a link, and what the user types in a form. Only
+          the fields that start in this paragraph count: an update of a table
+          of contents also undoes a change in its other paragraphs.
+        * text on both sides of an edge of a complex field. Replace the parts
+          separately, or use *force* as above. But all the text of a field can
+          go with the text around it, if the new text does not have it.
+          Letters that the old and the new text share at the start or the end
+          are not replaced.
         * a content control that shows data from elsewhere, such as the title
           of the document. With *force*, it loses its link to the data.
 
@@ -1030,12 +1048,13 @@ class Paragraph(Parented, BookmarkParent):
         """
         parts = []
         for embed, link, props in self._p.iter_pictures():
-            if embed:
-                # a header or a note has pictures of its own
-                part = copy.copy(self.part.related_parts[embed])
+            # a header or a note has pictures of its own
+            rels = self.part.rels
+            if embed and not rels[embed].is_external:
+                part = copy.copy(rels[embed].target_part)
                 part._docPr = props
                 parts.append(part)
-            elif link:
+            elif embed or link:
                 raise NotImplementedError(
                     'a picture is linked to a file outside the document; '
                     'embed it in the document')

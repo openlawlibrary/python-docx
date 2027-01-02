@@ -205,6 +205,15 @@ class DescribeParagraph_image_parts(object):
         with pytest.raises(NotImplementedError, match='link'):
             paragraph.image_parts
 
+    def it_raises_for_a_picture_whose_id_is_that_of_a_link(self):
+        paragraph = _vml_paragraph(
+            '<v:shape><v:imagedata r:id="%s"/></v:shape>')
+        rId = paragraph.part.relate_to(
+            'a.png', _IMAGE_RELATIONSHIP, is_external=True)
+        next(paragraph._p.iter('{*}imagedata')).set(qn('r:id'), rId)
+        with pytest.raises(NotImplementedError, match='linked to a file'):
+            paragraph.image_parts
+
     @pytest.mark.parametrize('shape, expected', [
         ('<wps:wsp><wps:cNvPr id="2" name="s" descr="own"/>%s</wps:wsp>', 'own'),
         ('<wps:wsp><wps:cNvPr id="2" name="s"/>%s</wps:wsp>', 'group'),
@@ -310,6 +319,24 @@ class DescribeParagraph_image_parts(object):
         second.descr = 'new'
         assert (first.descr, second.descr) == ('one', 'new')
         assert paragraph._p.xpath('.//wp:docPr/@descr') == ['one', 'new']
+
+    def it_can_remove_the_description_of_a_picture(self):
+        paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
+        first, second = paragraph.image_parts
+        for _ in range(2):  # also when there is none
+            second.descr = None
+            assert (first.descr, second.descr) == ('one', None)
+        assert paragraph._p.xpath('.//wp:docPr/@descr') == ['one']
+
+    def it_can_remove_the_description_of_a_picture_in_the_older_form(self):
+        paragraph = _vml_paragraph(
+            '<v:group alt="group"><v:shape alt="own"><v:imagedata r:id="%s"/>'
+            '</v:shape></v:group>')
+        (part,) = paragraph.image_parts
+        part.descr = None
+        # the group around it has a text for all its pictures
+        assert part.descr == 'group'
+        assert 'alt="own"' not in paragraph._p.xml
 
     def it_knows_each_description_of_a_picture_that_is_there_twice(self):
         paragraph = _two_pictures('monty-truth.png', 'monty-truth.png')

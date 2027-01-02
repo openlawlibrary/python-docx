@@ -172,6 +172,15 @@ class DescribeParagraphEditing_Numbered(object):
         with pytest.raises(ValueError):
             paragraph.remove_text(0, 4)
 
+    @pytest.mark.parametrize('text', ['abc', ''])
+    def it_says_that_a_position_does_not_count_the_number(self, text):
+        paragraph = _document_with_list(text).paragraphs[0]
+        with pytest.raises(ValueError) as error:
+            paragraph.remove_text(0, len(paragraph.text))
+        assert str(error.value) == (
+            'position %d is not in run_text, which has %d characters and does '
+            'not have the list number' % (len(text) + 3, len(text)))
+
 
 class DescribeParagraphEditing_Structure(object):
     """
@@ -251,6 +260,24 @@ class DescribeParagraphEditing_Structure(object):
         with pytest.raises(ValueError):
             paragraph.remove_text(start, end)
         assert paragraph.text == 'ab'
+
+    @pytest.mark.parametrize('edit, message', [
+        (lambda p: p.remove_text(1, 1), 'the range 1 to 1 is empty'),
+        (lambda p: p.remove_text(2, 1), 'the range 2 to 1 is empty'),
+        (lambda p: p.remove_text(3), 'the range 3 to 3 is empty'),
+        (lambda p: p.remove_text(2, 9), 'position 9 is not in run_text'),
+        (lambda p: p.remove_text(-1, 2), 'position -1 is not in run_text'),
+        (lambda p: p.insert_text(4, 'x'), 'position 4 is not in run_text'),
+        (lambda p: p.split(4), 'position 4 is not in run_text'),
+        (lambda p: p.split(0), 'a split at position 0 leaves no text'),
+        (lambda p: p.split(1, 3), 'a split at position 3 leaves no text'),
+    ])
+    def it_says_what_is_wrong_with_a_position(self, edit, message):
+        paragraph = Paragraph(element('w:p/w:r/w:t"abc"'), None)
+        with pytest.raises(ValueError) as error:
+            edit(paragraph)
+        assert message in str(error.value)
+        assert paragraph.text == 'abc'
 
     def it_inserts_text_into_an_empty_paragraph(self):
         paragraph = Paragraph(element('w:p'), None)
@@ -1103,6 +1130,86 @@ class DescribeParagraphEditing_ControlsThatShowData(object):
         if content:
             edit(paragraph, force=True)
             assert not body.xpath('.//w:dataBinding')
+
+    @pytest.mark.parametrize('force', [False, True])
+    @pytest.mark.parametrize('after, expected', [
+        ('', 'c abx'), (',w:r/w:t" d"', 'c abx d'),
+        (',w:bookmarkEnd{w:id=1}', 'c abx')],
+        ids=['last', 'before text', 'before a mark'])
+    def it_inserts_text_after_them(self, after, expected, force):
+        body = element(
+            'w:body/w:p/(w:r/w:t"c ",w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
+            'w:sdtContent/(w:r/w:t"a",w:r/(w:rPr/w:b,w:t"b"),w:r))%s)' % after)
+        paragraph = Paragraph(body[0], None)
+        paragraph.insert_text(4, 'x', force=force)
+        assert paragraph.run_text == expected
+        (control,) = body.xpath('.//w:sdt')
+        assert control.xpath('w:sdtPr/w:dataBinding')
+        assert ''.join(control.xpath('.//w:t/text()')) == 'ab'
+        # with the formatting of the text before it
+        assert control.getnext().xml == element('w:r/(w:rPr/w:b,w:t"x")').xml
+
+    def it_inserts_text_after_nested_ones(self):
+        linked = 'w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/%s)'
+        body = element('w:body/w:p/' + linked % (linked % 'w:r/w:t"ab"'))
+        paragraph = Paragraph(body[0], None)
+        paragraph.insert_text(2, 'x')
+        assert paragraph.run_text == 'abx'
+        assert body[0][-1].tag == qn('w:r')
+
+    @pytest.mark.parametrize('in_sdtPr, rPr, expected', [
+        ('w:showingPlcHdr,', 'w:rStyle{w:val=PlaceholderText}', 'w:r/w:t"x"'),
+        ('', 'w:b,w:rPrChange{w:id=1,w:author=A}/w:rPr',
+         'w:r/(w:rPr/w:b,w:t"x")')],
+        ids=['placeholder', 'tracked formatting'])
+    def it_inserts_text_after_them_with_the_formatting_of_real_text(
+            self, in_sdtPr, rPr, expected):
+        body = element(
+            'w:body/w:p/w:sdt/(w:sdtPr/(%sw:dataBinding{w:xpath=x}),'
+            'w:sdtContent/w:r/(w:rPr/(%s),w:t"ab"))' % (in_sdtPr, rPr))
+        Paragraph(body[0], None).insert_text(2, 'x')
+        assert body[0][-1].xml == element(expected).xml
+
+    def it_inserts_text_after_one_with_a_placeholder_in_it(self):
+        body = element(
+            'w:body/w:p/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/'
+            'w:sdt/(w:sdtPr/w:showingPlcHdr,w:sdtContent/'
+            'w:r/(w:rPr/w:rStyle{w:val=PlaceholderText},w:t"ab")))')
+        Paragraph(body[0], None).insert_text(2, 'x')
+        assert body[0][-1].xml == element('w:r/w:t"x"').xml
+
+    @pytest.mark.parametrize('inside, after', [
+        ('w:r/%s,w:r/w:instrText"REF y",w:r/%s', 'w:r/w:t"c",w:r/%s'),
+        ('w:r/%s,w:r/w:instrText"REF y"', 'w:r/%s,w:r/w:t"c",w:r/%s')],
+        ids=['result', 'code'])
+    def but_it_does_not_insert_text_in_a_field_that_leaves_one(
+            self, inside, after):
+        body = element((
+            'w:body/w:p/(w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/('
+            'w:r/w:t"ab",%s)),%s)' % (inside, after)) % tuple(
+                map(_mark_cxml, ('begin', 'separate', 'end'))))
+        before = body.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            Paragraph(body[0], None).insert_text(2, 'x')
+        assert body.xml == before
+
+    def and_it_does_not_insert_text_beside_a_paragraph_in_one(self):
+        body = element(
+            'w:body/w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},'
+            'w:sdtContent/w:p/w:r/w:t"ab")')
+        before = body.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            Paragraph(body.xpath('.//w:p')[0], None).insert_text(2, 'x')
+        assert body.xml == before
+
+    def but_it_does_not_insert_text_between_two_parts_of_one(self):
+        linked = 'w:sdt/(w:sdtPr/w:dataBinding{w:xpath=x},w:sdtContent/%s)'
+        body = element('w:body/w:p/' + linked % (
+            '(%s,w:r/w:t"c")' % linked % 'w:r/w:t"ab"'))
+        before = body.xml
+        with pytest.raises(ValueError, match='shows data from elsewhere'):
+            Paragraph(body[0], None).insert_text(2, 'x')
+        assert body.xml == before
 
     def it_changes_them_after_the_document_unlinks_its_controls(self):
         document = Document()
