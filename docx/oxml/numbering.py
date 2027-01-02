@@ -238,8 +238,8 @@ class CT_Numbering(BaseOxmlElement):
         All but ``labels`` hold only what is in this element, and any change
         in it invalidates them all. The styles are read on each call (see
         ``_abstractNum_of_numbering_style``). The list items also depend on
-        the paragraphs and the styles, which are outside this element: a
-        change to them must forget the list items (see
+        the styles, whose changes are noticed on each call, and on the
+        paragraphs: a change to those must forget the list items (see
         ``forget_list_items``).
 
         Holding paragraph elements as keys keeps their lxml proxies alive,
@@ -256,6 +256,10 @@ class CT_Numbering(BaseOxmlElement):
             }
         return caches
 
+    #: The count of the changes of the styles when the list items were
+    #: counted (see |CT_Styles|).
+    _style_changes = None
+
     #: The lookup caches, or None (see _num_caches).
     _num_caches_dict = None
 
@@ -266,11 +270,12 @@ class CT_Numbering(BaseOxmlElement):
         """
         Forget the count of the list items. Call this after a paragraph is
         added to, removed from or moved in the document, or gets a different
-        style or list, or after a style changes its list: the count is for
-        all the paragraphs of a story together.
+        style or list, or after a tracked change of its mark: the count is for
+        all the paragraphs of a story together. A change of a style is noticed
+        without it.
 
-        |Paragraph| calls it for the changes that its methods make. Code
-        that changes the XML of the paragraphs or the styles directly must
+        |Paragraph| and |_Cell| call it for the changes that their methods
+        make. Code that changes the XML of the paragraphs directly must
         call it: the count is the one cache that is not invalidated by such
         a change, and ``get_num_for_p`` counts again by itself only for a
         paragraph that it does not know. The removal of a table that holds
@@ -425,6 +430,11 @@ class CT_Numbering(BaseOxmlElement):
             return None
         story = _story_of(p)
         labels_cache = self._num_caches['labels']
+        style = next(iter(styles_cache.values()), None) if styles_cache else None
+        style_changes = style.getparent().changes if style is not None else None
+        if self._style_changes != style_changes:
+            self._style_changes = style_changes
+            labels_cache.clear()
         items = labels_cache.get(story)
         if items is None or p not in items:
             items = labels_cache[story] = self._count_list_items(story, styles_cache)
@@ -497,6 +507,9 @@ class CT_Numbering(BaseOxmlElement):
         level 1, Word shows "1.3." for a first item at level 1, and "6."
         for the level 0 item after it. Aspose shows "5.3." and "6.".
 
+        Tracked changes are read as accepted: a deleted item has no label and
+        does not count.
+
         The counters belong to the definition that a ``w:num`` names, also
         when the levels come from a ``w:numStyleLink``, as in Aspose.
 
@@ -514,7 +527,7 @@ class CT_Numbering(BaseOxmlElement):
                 continue
             items[p] = None
             props = self._get_ilvl_and_numId(p, styles_cache)
-            if props is None:
+            if props is None or p.is_deleted:
                 continue
             ilvl, numId = props
             ilvl = self._level_in_list(numId, ilvl)

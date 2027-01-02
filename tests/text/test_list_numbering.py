@@ -199,9 +199,6 @@ class DescribeListLabel(object):
         (lambda table: setattr(table.cell(0, 0), 'text', 'x'),
          [None, '1.\t', '2.\t', '3.\t']),
     ], ids=['merge', 'text'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list item that was deleted or moved away is counted')
     def it_counts_again_after_a_change_of_a_cell(self, edit, expected):
         document = _document_with_list(['decimal %1.'], [])
         table = document.add_table(1, 3)
@@ -218,9 +215,6 @@ class DescribeListLabel(object):
         edit(table)
         assert numbers() == expected
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a list item that was deleted or moved away is counted')
     def it_counts_again_after_a_style_changes_its_base(self):
         document = _document_with_list(['decimal %1.'], [])
         _add_style(document, 'Base', _numPr(0))
@@ -316,19 +310,12 @@ class DescribeListLabel(object):
         # the item is moved to this place
         ('w:moveTo', 'w:moveTo', ['1.\t', '2.\t', '3.\t']),
     ])
-    @pytest.mark.fails_for(
-        cases=[
-            'w:del-w:del-expected0', 'w:del-w:ins-expected3',
-            'w:moveFrom-w:moveFrom-expected1',
-        ],
-        raises=AssertionError, reason='a deleted item counts')
     def it_does_not_count_an_item_that_is_deleted(self, mark, change, expected):
         document = _document_with_list(['decimal %1.'], [0])
         _add_tracked_item(document, 0, mark, change)
         _add_paragraph(document, _numPr(0))
         assert _labels(document) == expected
 
-    @pytest.mark.xfail(raises=AssertionError, reason='a deleted item counts')
     def it_does_not_restart_a_level_at_an_item_that_is_deleted(self):
         document = _document_with_list(OUTLINE, [0, 1])
         _add_tracked_item(document, 0, 'w:del', 'w:del')

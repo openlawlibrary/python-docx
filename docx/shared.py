@@ -251,6 +251,18 @@ class Parented(object):
         """
         return self._parent.part
 
+    def _forget_list_items(self):
+        """
+        Tell the numbering that the paragraphs of the document changed. It
+        counts the list items of all the paragraphs together and keeps the
+        count, so the numbers of the other paragraphs can change too.
+        """
+        try:
+            self.part.numbering_part._element.forget_list_items()
+        except (AttributeError, NotImplementedError):
+            # a part with no numbering has no count to forget
+            pass
+
 
 def find_containing_document(element):
     """

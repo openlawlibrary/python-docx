@@ -211,6 +211,16 @@ class CT_P(BaseOxmlElement):
             if not any(ancestor.tag in DELETED for ancestor in el.iterancestors()):
                 yield el
 
+    @property
+    def is_deleted(self):
+        """
+        Whether a tracked change deletes the mark of this paragraph, or moves
+        it away. Any text that is left joins the next paragraph.
+        """
+        rPr = self.pPr.find(qn('w:rPr')) if self.pPr is not None else None
+        return rPr is not None and any(
+            rPr.find(tag) is not None for tag in DELETED)
+
     def lvl_from_para_props(self, numbering_el, styles_cache=None):
         """
         Returns ``<w:lvl>`` numbering level paragraph formatting for the current paragraph using
