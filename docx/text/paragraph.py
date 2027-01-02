@@ -1015,37 +1015,26 @@ class Paragraph(Parented, BookmarkParent):
     @lazyproperty
     def image_parts(self):
         """
-        Return the image parts of the pictures in this paragraph. Raise
-        ``NotImplementedError`` for a picture that is only linked: its file
-        is outside the document and is never opened.
+        Return the image parts of the pictures in this paragraph, also of
+        those in a group or in the older form, VML. Raise
+        ``NotImplementedError`` for a picture that is only linked: its file is
+        outside the document and is never opened.
+
+        Each picture has a part object of its own, because its ``descr`` is
+        its own: a picture that is there twice is stored once. It is a copy
+        for reading: use the one of ``related_parts`` to relate to it.
         """
-        doc = find_containing_document(self)
-        drawings = []
         parts = []
-
-        for r in self.runs:
-            if r._element.drawing_lst:
-                drawings.extend(r._element.drawing_lst)
-
-        blips = [drawing.xpath(".//*[local-name() = 'blip']")[0]
-                 for drawing in drawings]
-
-        inlines = []
-        for drawing in drawings:
-            inlines.extend(drawing.iterchildren())
-
-        for b in blips:
-            if b.embed:
-                parts.append(doc.part.related_parts[b.embed])
-            elif b.link:
+        for embed, link, props in self._p.iter_pictures():
+            if embed:
+                # a header or a note has pictures of its own
+                part = copy.copy(self.part.related_parts[embed])
+                part._docPr = props
+                parts.append(part)
+            elif link:
                 raise NotImplementedError(
                     'a picture is linked to a file outside the document; '
                     'embed it in the document')
-
-        for idx, part in enumerate(parts):
-            if hasattr(inlines[idx], 'docPr'):
-                part._docPr = inlines[idx].docPr
-
         return parts
 
 

@@ -118,8 +118,6 @@ class DescribeParagraph_image_parts(object):
         assert Document().add_paragraph('a').image_parts == []
 
     @pytest.mark.parametrize('place', ['header', 'footnote'])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the picture is looked up in the document part')
     def it_has_a_picture_in_a_header_or_a_note(self, place):
         document = Document()
         if place == 'header':
@@ -139,8 +137,6 @@ class DescribeParagraph_image_parts(object):
         (name,) = paragraph._p.xpath('.//wp:docPr/@name')
         assert part._docPr.name == name
 
-    @pytest.mark.xfail(
-        raises=IndexError, reason='each drawing is taken to have a picture')
     def it_skips_a_drawing_without_a_picture(self):
         paragraph = _paragraph(DRAWING % (
             'http://schemas.microsoft.com/office/word/2010/'
@@ -152,8 +148,6 @@ class DescribeParagraph_image_parts(object):
         assert part.descr == 'picture'
 
     @pytest.mark.parametrize('kind', ['chart', 'chartex', 'diagram'])
-    @pytest.mark.xfail(
-        raises=IndexError, reason='not every picture of a paragraph is found')
     def it_raises_for_a_chart_or_a_diagram(self, kind):
         paragraph = _paragraph(DRAWING % (
             'http://schemas.openxmlformats.org/drawingml/2006/' + kind))
@@ -169,8 +163,6 @@ class DescribeParagraph_image_parts(object):
         '<mc:Fallback><w:pict>%s</w:pict></mc:Fallback>'
         '</mc:AlternateContent>',
     ])
-    @pytest.mark.xfail(
-        raises=ValueError, reason='not every picture of a paragraph is found')
     def it_has_a_picture_in_the_older_form(self, run):
         paragraph = Document().add_paragraph()
         rId, _ = paragraph.part.get_or_add_image(test_file('monty-truth.png'))
@@ -186,8 +178,6 @@ class DescribeParagraph_image_parts(object):
     @pytest.mark.parametrize('own, expected', [('own', 'own'), (None, 'group')])
     @pytest.mark.parametrize(
         'picture', ['imagedata', 'fill type="frame"', 'fill type="tile"'])
-    @pytest.mark.xfail(
-        raises=ValueError, reason='not every picture of a paragraph is found')
     def it_has_a_picture_of_a_group_in_the_older_form(
             self, picture, own, expected):
         paragraph = _vml_paragraph(
@@ -199,8 +189,6 @@ class DescribeParagraph_image_parts(object):
             part.descr = own
         assert paragraph.image_parts[0].descr == expected
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='not every picture of a paragraph is found')
     def it_has_no_description_of_a_group_around_its_text_box(self):
         paragraph = _vml_paragraph(
             '<v:group alt="outer"><v:shape><v:textbox><w:txbxContent><w:p><w:r>'
@@ -211,9 +199,6 @@ class DescribeParagraph_image_parts(object):
             paragraph._p.xpath('.//w:txbxContent/w:p')[0], paragraph._parent)
         assert [part.descr for part in inner.image_parts] == [None]
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='not every picture of a paragraph is found')
     def it_raises_for_a_linked_picture_in_the_older_form(self):
         paragraph = _vml_paragraph(
             '<v:shape><v:imagedata r:href="%s"/></v:shape>')
@@ -229,9 +214,6 @@ class DescribeParagraph_image_parts(object):
         # the fill of the group
         ('<wpg:grpSpPr>%s</wpg:grpSpPr>', 'group'),
     ])
-    @pytest.mark.fails_for(
-        cases=['<wps:wsp><wps:cNvPr id="2" name="s" descr="own"/>%s</wps:wsp>-own'],
-        raises=AssertionError, reason='not every picture of a paragraph is found')
     def it_has_a_picture_that_fills_a_shape_of_a_group(self, shape, expected):
         paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
         rId = next(paragraph._p.iter(qn('a:blip'))).embed
@@ -263,8 +245,6 @@ class DescribeParagraph_image_parts(object):
         assert paragraph.image_parts == []
         assert len(inner.image_parts) == 1
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='not every picture of a paragraph is found')
     def it_knows_its_description_in_each_paragraph(self):
         document = Document()
         for text in ('one', 'two'):
@@ -276,9 +256,6 @@ class DescribeParagraph_image_parts(object):
 
     @pytest.mark.parametrize('own, expected', [('own', 'own'), (None, 'group')])
     @pytest.mark.parametrize('count', [1, 2])
-    @pytest.mark.fails_for(
-        but_not=['1-None-group'], raises=AssertionError,
-        reason='not every picture of a paragraph is found')
     def it_has_the_description_of_its_group_without_one_of_its_own(
             self, count, own, expected):
         paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
@@ -334,9 +311,6 @@ class DescribeParagraph_image_parts(object):
         assert (first.descr, second.descr) == ('one', 'new')
         assert paragraph._p.xpath('.//wp:docPr/@descr') == ['one', 'new']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='both have the same part, which keeps the last description')
     def it_knows_each_description_of_a_picture_that_is_there_twice(self):
         paragraph = _two_pictures('monty-truth.png', 'monty-truth.png')
         assert [part.descr for part in paragraph.image_parts] == [
@@ -350,8 +324,6 @@ class DescribeParagraph_image_parts(object):
         assert [part.blob for part in paragraph.image_parts] == [
             _blob('monty-truth.png')]
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only the first picture of a drawing is read')
     def it_has_each_picture_of_a_group(self):
         paragraph = _two_pictures('monty-truth.png', 'python-icon.jpeg')
         first, second = paragraph._p.iter(qn('pic:pic'))
@@ -372,8 +344,6 @@ class DescribeParagraph_image_parts(object):
             _blob('monty-truth.png'), _blob('python-icon.jpeg')]
         assert [part.descr for part in parts] == ['first', 'second']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='only a drawing directly in a run is read')
     def it_has_a_picture_in_alternate_content_once(self):
         # Part 3, 9.3: a reader uses either one choice or the fallback
         paragraph = Document().add_paragraph()

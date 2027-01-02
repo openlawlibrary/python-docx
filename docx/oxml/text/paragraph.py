@@ -10,6 +10,7 @@ from itertools import takewhile
 from .run import (
     changed_characters, shows_content, shows_nothing, surrounded_hyphens)
 from ..ns import qn
+from ..shape import picture_properties
 from ..shared import (
     DELETED, allow_edit, iter_runs, linked_controls, unlink_controls)
 from ..xmlchemy import (
@@ -42,6 +43,17 @@ _P = qn('w:p')
 #: The elements that a field cannot start or end outside of.
 _STORIES = tuple(qn(tag) for tag in (
     'w:txbxContent', 'w:footnote', 'w:endnote'))
+_BLIP = qn('a:blip')
+_DRAWING = qn('w:drawing')
+_PICT = qn('w:pict')
+_OBJECT = qn('w:object')
+_GRAPHIC_DATA = qn('a:graphicData')
+_IMAGEDATA = '{urn:schemas-microsoft-com:vml}imagedata'
+#: The fill of a VML shape: a picture if its type is "frame" or "tile".
+_FILL = '{urn:schemas-microsoft-com:vml}fill'
+_ALTERNATE = (
+    '{http://schemas.openxmlformats.org/markup-compatibility/2006}'
+    'AlternateContent')
 _SDT = qn('w:sdt')
 _SYM = qn('w:sym')
 _BREAKS = (qn('w:br'), qn('w:cr'))
@@ -212,6 +224,46 @@ class CT_P(BaseOxmlElement):
                 continue
             if not any(ancestor.tag in DELETED for ancestor in el.iterancestors()):
                 yield el
+
+    def iter_pictures(self):
+        """
+        Generate ``(embed, link, properties)`` for each picture in the runs of
+        this paragraph: the relationship ids of the picture in the document
+        and of the file it is linked to, each or |None|, and the object with
+        its ``descr``. A picture in a text box belongs to a paragraph there.
+        ``<mc:AlternateContent>`` has the same content in different forms:
+        the first with a picture counts.
+
+        Raise ``NotImplementedError`` for a chart or a diagram, which is not
+        stored as a picture.
+        """
+        for r in self.iter_r_and_hyperlinks():
+            for child in r.iterchildren(
+                    _DRAWING, _PICT, _OBJECT, _ALTERNATE):
+                if self.field_states and self.field_states[child][0]:
+                    continue  # in the hidden part of a field
+                forms = child if child.tag == _ALTERNATE else [child]
+                for form in forms:
+                    pictures = list(self._pictures_in(form))
+                    if pictures:
+                        yield from pictures
+                        break
+
+    def _pictures_in(self, element):
+        for el in element.iter(
+                _BLIP, _IMAGEDATA, _FILL, _GRAPHIC_DATA):
+            if next(el.iterancestors(_P)) is not self:
+                continue
+            if el.tag == _GRAPHIC_DATA:
+                if el.get('uri', '').endswith((
+                        '/chart', '/chartex', '/diagram')):
+                    raise NotImplementedError(
+                        'a chart or a diagram cannot be read as a picture')
+            elif el.tag == _BLIP:
+                yield el.embed, el.link, picture_properties(el)
+            elif el.tag == _IMAGEDATA or el.get('type') in ('frame', 'tile'):
+                yield (el.get(qn('r:id')), el.get(qn('r:href')),
+                       picture_properties(el))
 
     @property
     def is_deleted(self):
