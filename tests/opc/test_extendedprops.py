@@ -8,7 +8,12 @@ from __future__ import (
     absolute_import, division, print_function, unicode_literals
 )
 
+import io
+
 import pytest
+
+from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.extendedprops import ExtendedProperties
 from docx.oxml import parse_xml
 
@@ -48,6 +53,33 @@ class DescribeExtendedProperties(object):
         extended_properties = ExtendedProperties(parse_xml(
             self.properties('Pages', text)))
         assert extended_properties.pages == 0
+
+    @pytest.mark.parametrize('value', [0, 1])
+    def it_reads_a_small_number(self, value):
+        extended_properties = ExtendedProperties(parse_xml(
+            self.properties('Pages', str(value))))
+        assert extended_properties.pages == value
+
+    def it_is_saved_in_a_document_that_had_none(self):
+        document = Document()
+        package = document.part.package
+        for rId, rel in list(package.rels.items()):
+            if rel.reltype == RT.EXTENDED_PROPERTIES:
+                del package.rels[rId]
+        document.extended_properties.pages = 3
+        stream = io.BytesIO()
+        document.save(stream)
+        assert Document(stream).extended_properties.pages == 3
+
+    def it_keeps_its_values_when_the_document_is_saved(self):
+        document = Document()
+        document.extended_properties.pages = 3
+        document.extended_properties.hyperlink_base = 'http://example.com/'
+        stream = io.BytesIO()
+        document.save(stream)
+        extended_properties = Document(stream).extended_properties
+        assert extended_properties.pages == 3
+        assert extended_properties.hyperlink_base == 'http://example.com/'
 
     # fixtures -------------------------------------------------------
 
