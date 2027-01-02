@@ -49,9 +49,6 @@ _FIELD_MARK = 'w:r/w:fldChar{w:fldCharType=%s}'
 class DescribeParagraph(object):
 
     @pytest.mark.parametrize('reference', ['a:b', 'a/b', 'a\\b', 'a?b', 'a#b'])
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='a link that is not a bookmark is not always written as a URL')
     def it_takes_each_of_these_characters_for_a_url(self, reference):
         link = Document().add_paragraph().add_hyperlink('t', reference)
         assert link._h.xpath('@r:id') and not link._h.xpath('@w:anchor')
