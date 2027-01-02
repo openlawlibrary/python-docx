@@ -9,7 +9,8 @@ specialized ones like structured document tags.
 from __future__ import absolute_import, print_function
 from collections import OrderedDict
 
-from .oxml.shared import check_not_linked
+from .oxml.ns import qn
+from .oxml.shared import DELETED, check_not_linked
 from .oxml.table import CT_Tbl
 from .shared import Parented
 from docx.bookmark import BookmarkParent
@@ -93,11 +94,15 @@ class BlockItemContainer(Parented, BookmarkParent):
     @property
     def sdts_all(self):
         """
-        A list of descendants sdts (content controls) in this container, in
-        document order. Read-only.
+        The content controls in this container, at any depth, by name in
+        document order. One in text that was deleted or moved away is left
+        out. Read-only.
         """
         from .sdt import SdtBase
-        return OrderedDict({k:SdtBase(s, self) for (s,k) in self._iter_sdts_all()})
+        return OrderedDict(
+            (sdt.name, SdtBase(sdt, self))
+            for sdt in self._element.iterdescendants(qn('w:sdt'))
+            if not any(el.tag in DELETED for el in sdt.iterancestors()))
 
     @property
     def tables(self):
@@ -117,16 +122,4 @@ class BlockItemContainer(Parented, BookmarkParent):
 
     def _iter_sdts(self):
         for sdt in self._element.sdt_lst:
-            yield sdt, sdt.name
-
-    def _iter_sdts_all(self):
-        nsmap = self._element.nsmap
-        sections = self._parent.sections
-        for s in sections:
-            hdr_ftrs = (s.header, s.first_page_header, s.even_page_header,
-                        s.footer, s.first_page_footer, s.even_page_footer)
-            for hdr_ftr in hdr_ftrs:
-                for sdt in hdr_ftr._element.iterdescendants('{%s}sdt' % nsmap['w']):
-                    yield sdt, sdt.name
-        for sdt in self._element.iterdescendants('{%s}sdt' % nsmap['w']):
             yield sdt, sdt.name

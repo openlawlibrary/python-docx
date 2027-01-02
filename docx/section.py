@@ -7,6 +7,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 from docx.blkcntnr import BlockItemContainer
 from docx.compat import Sequence
 from docx.enum.section import WD_HEADER_FOOTER
+from docx.oxml.notes import DEFAULT_NOTE_PROPERTIES
 from docx.shared import lazyproperty
 
 
@@ -137,11 +138,11 @@ class Section(object):
     def footnote_number_format(self):
         """The number format property for the |Footnotes|.
 
-        This is the format that the section itself sets: the settings of the
-        document can have another, which Word then uses.
+        A section that does not set one of the footnote properties has that
+        of the document settings.
         Read/write. |'decimal'| if no setting is present in the XML.
         """
-        return self._sectPr.footnote_number_format
+        return self._footnote_property('numFmt')
 
     @footnote_number_format.setter
     def footnote_number_format(self, value):
@@ -154,7 +155,7 @@ class Section(object):
         A new value does not change the start value.
         Read/write. |'continuous'| if no setting is present in the XML.
         """
-        return self._sectPr.footnote_numbering_restart_location
+        return self._footnote_property('numRestart')
 
     @footnote_numbering_restart_location.setter
     def footnote_numbering_restart_location(self, value):
@@ -168,7 +169,7 @@ class Section(object):
         5, the third note of the document shows 7.
         Read/write. |1| if no setting is present in the XML. |None| removes it.
         """
-        return self._sectPr.footnote_numbering_start_value
+        return self._footnote_property('numStart')
 
     @footnote_numbering_start_value.setter
     def footnote_numbering_start_value(self, value):
@@ -178,13 +179,28 @@ class Section(object):
     def footnote_position(self):
         """The position property for the |Footnotes|.
 
+        Word may use only the position of the document settings: ECMA-376
+        says to ignore the one of a section (17.11.21).
         Read/write. |'pageBottom'| if no setting is present in the XML.
         """
-        return self._sectPr.footnote_position
+        return self._footnote_property('pos')
 
     @footnote_position.setter
     def footnote_position(self, value):
         self._sectPr.footnote_position = value
+
+    def _footnote_property(self, name):
+        """
+        The value of the child *name* of the ``<w:footnotePr>`` of this
+        section, or else of the document settings, or else the default.
+        """
+        settings = self._document_part.settings.element
+        for notePr in (self._sectPr.footnotePr, settings.footnotePr):
+            child = getattr(notePr, name, None)
+            if child is not None:
+                return child.val
+        return 'pageBottom' if name == 'pos' else (
+            DEFAULT_NOTE_PROPERTIES['footnote'][name])
 
     @property
     def gutter(self):
