@@ -86,19 +86,31 @@ class DescribeParagraphFormat(object):
         paragraph_format.first_line_indent = value
         assert paragraph_format._element.xml == expected_xml
 
+    @pytest.mark.fails_for(
+        cases=['left_indent_get_fixture0'], raises=AssertionError,
+        reason='a list in a header or a note, or without a definition, is not read')
     def it_knows_its_left_indent(self, left_indent_get_fixture):
         paragraph_format, expected_value = left_indent_get_fixture
         assert paragraph_format.left_indent == expected_value
 
+    @pytest.mark.fails_for(
+        cases=['left_indent_set_fixture0'], raises=AssertionError,
+        reason='a list in a header or a note, or without a definition, is not read')
     def it_can_change_its_left_indent(self, left_indent_set_fixture):
         paragraph_format, value, expected_xml = left_indent_set_fixture
         paragraph_format.left_indent = value
         assert paragraph_format._element.xml == expected_xml
 
+    @pytest.mark.fails_for(
+        cases=['right_indent_get_fixture0'], raises=AssertionError,
+        reason='a list in a header or a note, or without a definition, is not read')
     def it_knows_its_right_indent(self, right_indent_get_fixture):
         paragraph_format, expected_value = right_indent_get_fixture
         assert paragraph_format.right_indent == expected_value
 
+    @pytest.mark.fails_for(
+        cases=['right_indent_set_fixture0'], raises=AssertionError,
+        reason='a list in a header or a note, or without a definition, is not read')
     def it_can_change_its_right_indent(self, right_indent_set_fixture):
         paragraph_format, value, expected_xml = right_indent_set_fixture
         paragraph_format.right_indent = value
@@ -210,6 +222,8 @@ class DescribeParagraphFormat(object):
         return paragraph_format, value, expected_xml
 
     @pytest.fixture(params=[
+        ('w:p/w:pPr/w:ind{w:start=120}', Pt(6)),
+        ('w:p/w:pPr/w:ind{w:left=120,w:start=240}', Pt(6)),
         ('w:p',                             None),
         ('w:p/w:pPr',                       None),
         ('w:p/w:pPr/w:ind',                 None),
@@ -222,6 +236,7 @@ class DescribeParagraphFormat(object):
         return paragraph_format, expected_value
 
     @pytest.fixture(params=[
+        ('w:p/w:pPr/w:ind{w:start=120}', Pt(12), 'w:p/w:pPr/w:ind{w:left=240}'),
         ('w:p', Pt(36), 'w:p/w:pPr/w:ind{w:left=720}'),
         ('w:p', Pt(-3), 'w:p/w:pPr/w:ind{w:left=-60}'),
         ('w:p', 0,      'w:p/w:pPr/w:ind{w:left=0}'),
@@ -367,6 +382,8 @@ class DescribeParagraphFormat(object):
         return paragraph_format, prop_name, value, expected_xml
 
     @pytest.fixture(params=[
+        ('w:p/w:pPr/w:ind{w:end=120}', Pt(6)),
+        ('w:p/w:pPr/w:ind{w:right=120,w:end=240}', Pt(6)),
         ('w:p',                             None),
         ('w:p/w:pPr',                       None),
         ('w:p/w:pPr/w:ind',                 None),
@@ -379,6 +396,7 @@ class DescribeParagraphFormat(object):
         return paragraph_format, expected_value
 
     @pytest.fixture(params=[
+        ('w:p/w:pPr/w:ind{w:end=120}', Pt(12), 'w:p/w:pPr/w:ind{w:right=240}'),
         ('w:p', Pt(36), 'w:p/w:pPr/w:ind{w:right=720}'),
         ('w:p', Pt(-3), 'w:p/w:pPr/w:ind{w:right=-60}'),
         ('w:p', 0,      'w:p/w:pPr/w:ind{w:right=0}'),
