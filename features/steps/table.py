@@ -488,7 +488,7 @@ def then_the_width_of_cell_n_is_x_inches(context, n_str, inches_str):
 def then_the_width_of_each_cell_is_inches(context, inches):
     table = context.table_
     expected_width = Inches(float(inches))
-    for cell in table._cells:
+    for cell in (cell for row in table.rows for cell in row.cells):
         assert cell.width == expected_width, 'got %s' % cell.width.inches
 
 
