@@ -4,9 +4,9 @@
 Custom element classes related to endnote (CT_FtnEdn, CT_Endnotes).
 """
 
-from .ns import qn
+from .blkcntnr import CT_BlockContainer
 from .xmlchemy import (
-    BaseOxmlElement, OxmlElement, RequiredAttribute, ZeroOrMore, OneOrMore
+    BaseOxmlElement, OxmlElement, RequiredAttribute, OneOrMore
 )
 from .simpletypes import (
     ST_DecimalNumber
@@ -34,13 +34,12 @@ class CT_Endnotes(BaseOxmlElement):
         return found[0]
 
 
-class CT_FtnEdn(BaseOxmlElement):
+class CT_FtnEdn(CT_BlockContainer):
     """
     ``<w:endnote>`` element, containing the properties for a specific endnote.
     Note: CT_FtnEdn is the correct OOXML type name for both footnotes and endnotes.
     """
     id = RequiredAttribute('w:id', ST_DecimalNumber)
-    p = ZeroOrMore('w:p')
 
     def add_endnote_before(self, endnote_reference_id):
         """

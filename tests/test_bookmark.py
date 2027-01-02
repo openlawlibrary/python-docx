@@ -191,8 +191,6 @@ class DescribeBookmarks_of_a_document(object):
             'bookmarkStart', 'tblPr', 'tblGrid', 'tr', 'bookmarkEnd']
 
     @pytest.mark.parametrize('place', ['header', 'footnote'])
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='only the document part can list the bookmarks')
     def it_has_a_bookmark_in_a_header_or_a_note(self, place):
         # ids and names are for the whole document, not for one part
         document = Document()
@@ -208,8 +206,6 @@ class DescribeBookmarks_of_a_document(object):
         assert {b.name: b.id for b in document.bookmarks} == {
             'in body': 0, 'A': 1}
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='the method is there, but its element is not')
     def it_has_a_bookmark_in_a_table_cell(self):
         document = Document()
         cell = document.add_table(1, 1).cell(0, 0)
@@ -220,8 +216,6 @@ class DescribeBookmarks_of_a_document(object):
                 if not child.tag.endswith('}p')] == [
             'tcPr', 'bookmarkStart', 'bookmarkEnd']
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='the element is added at the end of its parent')
     def it_starts_a_bookmark_of_a_paragraph_before_all_its_content(self):
         paragraph = Document().add_paragraph()
         paragraph.add_hyperlink('the rule', 'rule_1')
@@ -230,9 +224,6 @@ class DescribeBookmarks_of_a_document(object):
         assert [child.tag.split('}')[1] for child in paragraph._p] == [
             'bookmarkStart', 'hyperlink', 'r', 'bookmarkEnd']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the start is put before <w:pPr>, which must be first')
     def it_keeps_the_paragraph_properties_first(self):
         paragraph = Document().add_paragraph('x', style='Heading 1')
         paragraph.end_bookmark(paragraph.start_bookmark('A'))
@@ -240,8 +231,6 @@ class DescribeBookmarks_of_a_document(object):
             'pPr', 'bookmarkStart', 'r', 'bookmarkEnd']
 
     @pytest.mark.parametrize('of_run', [False, True])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='a run goes before the first bookmark end')
     def it_leaves_out_of_a_bookmark_what_is_added_after_it(self, of_run):
         paragraph = Document().add_paragraph('a')
         parent = paragraph.runs[0] if of_run else paragraph
@@ -252,9 +241,6 @@ class DescribeBookmarks_of_a_document(object):
         assert [child.tag.split('}')[1] for child in paragraph._p] == [
             'bookmarkStart', 'r', 'bookmarkEnd', 'hyperlink', 'r', 'r']
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='the marks are put in the run, where they are not allowed')
     def it_puts_the_marks_of_a_run_around_it(self):
         paragraph = Document().add_paragraph('x')
         run = paragraph.runs[0]

@@ -7,7 +7,6 @@ import re
 import math
 from roman import RomanError, toRoman
 
-from .text.parfmt import CT_PPr
 from . import OxmlElement
 from .shared import CT_DecimalNumber
 from .simpletypes import ST_DecimalNumber
@@ -747,11 +746,16 @@ class CT_Lvl(BaseOxmlElement):
     list item formatting
     """
     ilvl = RequiredAttribute('w:ilvl', ST_DecimalNumber)
-    start = ZeroOrOne('w:start', CT_DecimalNumber)
-    pPr = ZeroOrOne('w:pPr', CT_PPr)
-    numFmt = ZeroOrOne('w:numFmt')
-    lvlText = ZeroOrOne('w:lvlText')
-    suff = ZeroOrOne('w:suff')
+    _tag_seq = (
+        'w:start', 'w:numFmt', 'w:lvlRestart', 'w:pStyle', 'w:isLgl', 'w:suff',
+        'w:lvlText', 'w:lvlPicBulletId', 'w:legacy', 'w:lvlJc', 'w:pPr', 'w:rPr'
+    )
+    start = ZeroOrOne('w:start', successors=_tag_seq[1:])
+    numFmt = ZeroOrOne('w:numFmt', successors=_tag_seq[2:])
+    suff = ZeroOrOne('w:suff', successors=_tag_seq[6:])
+    lvlText = ZeroOrOne('w:lvlText', successors=_tag_seq[7:])
+    pPr = ZeroOrOne('w:pPr', successors=_tag_seq[11:])
+    del _tag_seq
 
     @property
     def suffix(self):

@@ -51,8 +51,6 @@ class DescribeCT_Body(object):
         element('w:body/(w:p,w:sectPr)').add_p()
         first_child_found_in_.assert_not_called()
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='a child element is added in the wrong place')
     def it_adds_a_content_control_after_the_other_content(self):
         body = element('w:body/(w:tbl,w:p,w:sectPr)')
         body._add_sdt()

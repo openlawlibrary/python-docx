@@ -103,20 +103,6 @@ class DescribeSchemaOrder(object):
 
     @pytest.mark.parametrize(
         'tag, child, child_tag', CHILDREN, ids=lambda value: value)
-    @pytest.mark.fails_for(
-        cases=[
-            'body-sdt-sdt', 'lvl-lvlText-lvlText', 'lvl-numFmt-numFmt', 'lvl-pPr-pPr',
-            'lvl-start-start', 'lvl-suff-suff', 'p-bookmarkStart-bookmarkStart',
-            'p-sdt-sdt', 'r-bookmarkEnd-bookmarkEnd', 'r-bookmarkStart-bookmarkStart',
-            'sdtPr-active_placeholder-showingPlcHdr', 'sdtPr-alias-alias',
-            'sdtPr-lock-lock', 'sdtPr-placeholder-placeholder', 'sdtPr-rPr-rPr',
-            'sdtPr-tag_name-tag', 'sdtPr-temporary-temporary', 'tblBorders-b-bottom',
-            'tblBorders-l-left', 'tblBorders-t-top', 'tblCellMar-b-bottom',
-            'tblCellMar-l-left', 'tblCellMar-t-top', 'tc-tbl-tbl', 'tcBorders-b-bottom',
-            'tcBorders-l-left', 'tcBorders-t-top',
-        ],
-        raises=(AssertionError, AttributeError, TypeError),
-        reason='a child element is added in the wrong place')
     def it_adds_a_child_where_the_schema_allows_it(self, tag, child, child_tag):
         models = [m for m in SCHEMA.content_models(tag) if child_tag in m]
         assert models, 'the schema does not allow it'

@@ -9,6 +9,7 @@ from copy import deepcopy
 from warnings import warn
 
 from docx.enum.section import WD_HEADER_FOOTER, WD_ORIENTATION, WD_SECTION_START
+from docx.oxml.blkcntnr import CT_BlockContainer
 from docx.oxml.exceptions import XmlchemyError
 from docx.oxml.simpletypes import ST_SignedTwipsMeasure, ST_TwipsMeasure, XsdString, ST_FtnPos, ST_NumberFormat, ST_RestartNumber
 from docx.oxml.xmlchemy import (
@@ -26,9 +27,9 @@ class CT_FtnPos(BaseOxmlElement):
 
 
 class CT_FtnProps(BaseOxmlElement):
-    """``<w:footnotePr>`` element, section wide footnote properties"""
+    """``<w:footnotePr>`` element, footnote properties of a section or document"""
     _tag_seq = (
-        'w:pos', 'w:numFmt', 'w:numStart', 'w:numRestart'
+        'w:pos', 'w:numFmt', 'w:numStart', 'w:numRestart', 'w:footnote'
     )
     pos = ZeroOrOne('w:pos', successors=_tag_seq)
     numFmt = ZeroOrOne('w:numFmt', successors=_tag_seq[1:])
@@ -37,9 +38,9 @@ class CT_FtnProps(BaseOxmlElement):
 
 
 class CT_EdnProps(BaseOxmlElement):
-    """``<w:endnotePr>`` element, section wide endnote properties"""
+    """``<w:endnotePr>`` element, endnote properties of a section or document"""
     _tag_seq = (
-        'w:pos', 'w:numFmt', 'w:numStart', 'w:numRestart'
+        'w:pos', 'w:numFmt', 'w:numStart', 'w:numRestart', 'w:endnote'
     )
     pos = ZeroOrOne('w:pos', successors=_tag_seq)
     numFmt = ZeroOrOne('w:numFmt', successors=_tag_seq[1:])
@@ -47,12 +48,8 @@ class CT_EdnProps(BaseOxmlElement):
     numRestart = ZeroOrOne('w:numRestart', successors=_tag_seq[3:])
 
 
-class CT_HdrFtr(BaseOxmlElement):
+class CT_HdrFtr(CT_BlockContainer):
     """`w:hdr` and `w:ftr`, the root element for header and footer part respectively"""
-
-    sdt = ZeroOrMore('w:sdt', successors=('w:p',))
-    p = ZeroOrMore('w:p', successors=())
-    tbl = ZeroOrMore('w:tbl', successors=())
 
 
 class CT_HdrFtrRef(BaseOxmlElement):

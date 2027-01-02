@@ -4,9 +4,9 @@
 Custom element classes related to footnote (CT_FtnEnd, CT_Footnotes).
 """
 
-from .ns import qn
+from .blkcntnr import CT_BlockContainer
 from .xmlchemy import (
-    BaseOxmlElement, OxmlElement, RequiredAttribute, ZeroOrMore, OneOrMore
+    BaseOxmlElement, OxmlElement, RequiredAttribute, OneOrMore
 )
 from .simpletypes import (
     ST_DecimalNumber
@@ -34,12 +34,11 @@ class CT_Footnotes(BaseOxmlElement):
         return found[0]
 
 
-class CT_FtnEnd(BaseOxmlElement):
+class CT_FtnEnd(CT_BlockContainer):
     """
     ``<w:footnote>`` element, containing the properties for a specific footnote
     """
     id = RequiredAttribute('w:id', ST_DecimalNumber)
-    p = ZeroOrMore('w:p')
 
     def add_footnote_before(self, footnote_reference_id):
         """

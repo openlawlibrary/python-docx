@@ -7,6 +7,7 @@ for each part of the document (block, cell, row and run).
 all occurrences of `w:sdt` within the document.
 """
 
+from .blkcntnr import CT_BlockContainer
 from .xmlchemy import BaseOxmlElement, ZeroOrOne, ZeroOrMore
 from .ns import nsmap, qn
 
@@ -31,13 +32,21 @@ class CT_SdtPr(BaseOxmlElement):
     """
     ``<w:sdtPr>`` represents property element of ``<w:sdt>`` (content control).
     """
-    alias = ZeroOrOne('w:alias')
-    lock = ZeroOrOne('w:lock')
-    placeholder = ZeroOrOne('w:placeholder')
-    temporary = ZeroOrOne('w:temporary')
-    tag_name = ZeroOrOne('w:tag')
-    active_placeholder = ZeroOrOne('w:showingPlcHdr')
-    rPr = ZeroOrOne('w:rPr')
+    _tag_seq = (
+        'w:rPr', 'w:alias', 'w:tag', 'w:id', 'w:lock', 'w:placeholder',
+        'w:temporary', 'w:showingPlcHdr', 'w:dataBinding', 'w:label',
+        'w:tabIndex', 'w:equation', 'w:comboBox', 'w:date', 'w:docPartObj',
+        'w:docPartList', 'w:dropDownList', 'w:picture', 'w:richText', 'w:text',
+        'w:citation', 'w:group', 'w:bibliography'
+    )
+    rPr = ZeroOrOne('w:rPr', successors=_tag_seq[1:])
+    alias = ZeroOrOne('w:alias', successors=_tag_seq[2:])
+    tag_name = ZeroOrOne('w:tag', successors=_tag_seq[3:])
+    lock = ZeroOrOne('w:lock', successors=_tag_seq[5:])
+    placeholder = ZeroOrOne('w:placeholder', successors=_tag_seq[6:])
+    temporary = ZeroOrOne('w:temporary', successors=_tag_seq[7:])
+    active_placeholder = ZeroOrOne('w:showingPlcHdr', successors=_tag_seq[8:])
+    del _tag_seq
 
     @property
     def name(self):
@@ -60,24 +69,13 @@ class CT_SdtPr(BaseOxmlElement):
         alias = self._add_alias()
         alias.set('{%s}val' % nsmap['w'], alias_name)
 
-    @property
-    def temporary_val(self):
-        return self.temporary.get('{%s}val' % nsmap['w'])
 
-    @temporary_val.setter
-    def temporary_val(self, tmp):
-        temp = self._add_temporary()
-        temp.set(nsmap['w'], tmp)
-
-class CT_SdtContentBase(BaseOxmlElement):
+class CT_SdtContentBase(CT_BlockContainer):
     """
     ``<w:sdtContent>`` represents content within ``<w:sdt>`` (content control).'
     It contains all paragraphs within the content control.
     """
-    p = ZeroOrMore('w:p')
     r = ZeroOrMore('w:r')
-    sdt = ZeroOrMore('w:sdt')
-    tbl = ZeroOrMore('w:tbl')
 
     def iter_runs(self):
         def walk(el):

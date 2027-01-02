@@ -198,7 +198,6 @@ class CT_R(BaseOxmlElement):
     """
     ``<w:r>`` element, containing the properties and text for a run.
     """
-    bookmarkStart = ZeroOrMore("w:bookmarkStart", successors=('w:t', 'w:rPr', 'w:br', 'w:cr', 'w:tab', 'w:drawing'))
     rPr = ZeroOrOne('w:rPr')
     t = ZeroOrMore('w:t')
     br = ZeroOrMore('w:br')
@@ -209,10 +208,20 @@ class CT_R(BaseOxmlElement):
     footnoteRef = ZeroOrMore('w:footnoteRef')
     endnoteReference = ZeroOrMore('w:endnoteReference')
     endnoteRef = ZeroOrMore('w:endnoteRef')
-    bookmarkEnd = ZeroOrMore("w:bookmarkEnd")
     fldChar = ZeroOrMore('w:fldChar')
     instrText = ZeroOrMore('w:instrText')
     sym = ZeroOrMore('w:sym')
+
+    def _add_bookmarkStart(self):
+        # a run cannot contain the marks of a bookmark, so they go around it
+        bookmarkStart = OxmlElement('w:bookmarkStart')
+        self.addprevious(bookmarkStart)
+        return bookmarkStart
+
+    def _add_bookmarkEnd(self):
+        bookmarkEnd = OxmlElement('w:bookmarkEnd')
+        self.addnext(bookmarkEnd)
+        return bookmarkEnd
 
     def _insert_rPr(self, rPr):
         self.insert(0, rPr)
