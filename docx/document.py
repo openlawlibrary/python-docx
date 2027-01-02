@@ -156,7 +156,8 @@ class Document(ElementProxy):
         2, where Word shows 1. A reference in a text box has no mark: Word
         does not show it. It is calculated on each access.
         """
-        return note_reference_marks(self._element.body, self.settings.element)[0]
+        return note_reference_marks(
+            self._element.body, self.settings.element, 'footnote')
 
     @property
     def endnote_reference_marks(self):
@@ -165,7 +166,8 @@ class Document(ElementProxy):
         body, keyed by endnote id, in the order of the references (i, ii,
         iii by default). See :attr:`footnote_reference_marks`.
         """
-        return note_reference_marks(self._element.body, self.settings.element)[1]
+        return note_reference_marks(
+            self._element.body, self.settings.element, 'endnote')
 
     @property
     def custom_properties(self):

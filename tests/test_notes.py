@@ -409,8 +409,6 @@ class DescribeNotes(object):
         note.add_sdt('x')
         assert list(note.sdts_all) == ['x']
 
-    @pytest.mark.xfail(
-        raises=AttributeError, reason='it looks for the styles in the part of the note')
     def it_adds_a_list_item_to_a_note(self, kind):
         def add_item(container):
             return container.add_paragraph('a', style='List Number', ilvl=0)
@@ -420,9 +418,6 @@ class DescribeNotes(object):
 
 class DescribeNotes_with_an_unknown_number_format(object):
 
-    @pytest.mark.xfail(
-        raises=(AssertionError, pytest.fail.Exception),
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_only_for_the_marks_of_that_kind(self):
         document = Document()
         paragraph = document.add_paragraph('a')
@@ -434,9 +429,6 @@ class DescribeNotes_with_an_unknown_number_format(object):
         with pytest.raises(NotImplementedError, match='ordinal'):
             document.footnote_reference_marks
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_raises_for_a_custom_format(self):
         document = Document()
         document.add_paragraph('a').add_footnote()

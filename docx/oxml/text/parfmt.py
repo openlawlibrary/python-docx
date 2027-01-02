@@ -20,7 +20,9 @@ class CT_Ind(BaseOxmlElement):
     ``<w:ind>`` element, specifying paragraph indentation.
     """
     left = OptionalAttribute('w:left', ST_SignedTwipsMeasure)
+    start = OptionalAttribute('w:start', ST_SignedTwipsMeasure)
     right = OptionalAttribute('w:right', ST_SignedTwipsMeasure)
+    end = OptionalAttribute('w:end', ST_SignedTwipsMeasure)
     firstLine = OptionalAttribute('w:firstLine', ST_TwipsMeasure)
     hanging = OptionalAttribute('w:hanging', ST_TwipsMeasure)
 
@@ -100,34 +102,16 @@ class CT_PPr(BaseOxmlElement):
         else:
             ind.firstLine = value
 
-    def get_numPr(self, styles_cache):
-        """
-        Returns ``numPr`` for paragraph if any, otherwise returns related
-        paragraph style ``numPr`` if exists or ``None`` otherwise.
-        """
-        if self.numPr is not None:
-            return self.numPr
-        else:
-            try:
-                return styles_cache[self.pStyle.val].pPr.numPr
-            except (KeyError, AttributeError):
-                return None
-
-    def get_style_numPr(self, styles_cache):
-        try:
-            return styles_cache[self.pStyle.val].pPr.numPr
-        except (KeyError, AttributeError):
-            return None
-
     @property
     def ind_left(self):
         """
-        The value of `w:ind/@w:left` or |None| if not present.
+        The value of `w:ind/@w:left`, which can also be written as
+        `w:ind/@w:start`, or |None| if not present.
         """
         ind = self.ind
         if ind is None:
             return None
-        return ind.left
+        return ind.left if ind.left is not None else ind.start
 
     @ind_left.setter
     def ind_left(self, value):
@@ -135,16 +119,18 @@ class CT_PPr(BaseOxmlElement):
             return
         ind = self.get_or_add_ind()
         ind.left = value
+        ind.start = None
 
     @property
     def ind_right(self):
         """
-        The value of `w:ind/@w:right` or |None| if not present.
+        The value of `w:ind/@w:right`, which can also be written as
+        `w:ind/@w:end`, or |None| if not present.
         """
         ind = self.ind
         if ind is None:
             return None
-        return ind.right
+        return ind.right if ind.right is not None else ind.end
 
     @ind_right.setter
     def ind_right(self, value):
@@ -152,6 +138,7 @@ class CT_PPr(BaseOxmlElement):
             return
         ind = self.get_or_add_ind()
         ind.right = value
+        ind.end = None
 
     @property
     def jc_val(self):

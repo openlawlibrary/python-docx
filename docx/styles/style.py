@@ -18,14 +18,14 @@ from ..text.parfmt import ParagraphFormat
 def StyleFactory(style_elm):
     """
     Return a style object of the appropriate |BaseStyle| subclass, according
-    to the type of *style_elm*.
+    to the type of *style_elm*: a paragraph style if it has none (17.7.4.17).
     """
     style_cls = {
         WD_STYLE_TYPE.PARAGRAPH: _ParagraphStyle,
         WD_STYLE_TYPE.CHARACTER: _CharacterStyle,
         WD_STYLE_TYPE.TABLE:     _TableStyle,
         WD_STYLE_TYPE.LIST:      _NumberingStyle
-    }[style_elm.type]
+    }[style_elm.type or WD_STYLE_TYPE.PARAGRAPH]
 
     return style_cls(style_elm)
 

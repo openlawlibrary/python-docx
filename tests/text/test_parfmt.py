@@ -86,31 +86,19 @@ class DescribeParagraphFormat(object):
         paragraph_format.first_line_indent = value
         assert paragraph_format._element.xml == expected_xml
 
-    @pytest.mark.fails_for(
-        cases=['left_indent_get_fixture0'], raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_knows_its_left_indent(self, left_indent_get_fixture):
         paragraph_format, expected_value = left_indent_get_fixture
         assert paragraph_format.left_indent == expected_value
 
-    @pytest.mark.fails_for(
-        cases=['left_indent_set_fixture0'], raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_can_change_its_left_indent(self, left_indent_set_fixture):
         paragraph_format, value, expected_xml = left_indent_set_fixture
         paragraph_format.left_indent = value
         assert paragraph_format._element.xml == expected_xml
 
-    @pytest.mark.fails_for(
-        cases=['right_indent_get_fixture0'], raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_knows_its_right_indent(self, right_indent_get_fixture):
         paragraph_format, expected_value = right_indent_get_fixture
         assert paragraph_format.right_indent == expected_value
 
-    @pytest.mark.fails_for(
-        cases=['right_indent_set_fixture0'], raises=AssertionError,
-        reason='a list in a header or a note, or without a definition, is not read')
     def it_can_change_its_right_indent(self, right_indent_set_fixture):
         paragraph_format, value, expected_xml = right_indent_set_fixture
         paragraph_format.right_indent = value

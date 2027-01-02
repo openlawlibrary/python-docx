@@ -8,6 +8,7 @@ from __future__ import absolute_import, division, print_function, unicode_litera
 from itertools import chain
 from docx.document import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
 from docx.parts.footnotes import FootnotesPart
 from docx.parts.hdrftr import FooterPart, HeaderPart
 from docx.parts.numbering import NumberingPart
@@ -16,11 +17,6 @@ from docx.parts.story import BaseStoryPart
 from docx.parts.styles import StylesPart
 from docx.shape import InlineShapes
 from docx.shared import lazyproperty
-from docx.parts.hdrftr import FooterPart, HeaderPart
-from docx.parts.story import BaseStoryPart
-from docx.parts.numbering import NumberingPart
-from docx.parts.settings import SettingsPart
-from docx.parts.styles import StylesPart
 from docx.styles.styles import Styles
 
 
@@ -44,15 +40,6 @@ class DocumentPart(BaseStoryPart):
         header_part = HeaderPart.new(self.package)
         rId = self.relate_to(header_part, RT.HEADER)
         return header_part, rId
-
-    @property
-    def cached_styles(self):
-        """
-        A dict of each style element of this document by its style id. It
-        is the same dict each time, and any change to the styles invalidates
-        it (see |CT_Styles.styles_by_id|).
-        """
-        return self._styles_element.styles_by_id()
 
     @property
     def core_properties(self):
@@ -157,6 +144,21 @@ class DocumentPart(BaseStoryPart):
             numbering_part = NumberingPart.new()
             self.relate_to(numbering_part, RT.NUMBERING)
             return numbering_part
+
+    @property
+    def numbering_element(self):
+        """
+        The ``<w:numbering>`` element to read the lists from. Without a
+        numbering part it is an empty one that is not part of the document.
+        """
+        try:
+            return self.numbering_part.element
+        except NotImplementedError:
+            return self._no_numbering
+
+    @lazyproperty
+    def _no_numbering(self):
+        return OxmlElement('w:numbering')
 
     def save(self, path_or_stream):
         """
