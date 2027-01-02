@@ -21,7 +21,8 @@ from ..xmlchemy import (
 _INSERTED = (qn('w:ins'), qn('w:moveTo'))
 #: The elements around runs that are of no use without them. A content
 #: control is not one of them: it stays as a place to fill in.
-_WRAPPERS = _INSERTED + (qn('w:hyperlink'), qn('w:smartTag'))
+_WRAPPERS = _INSERTED + tuple(qn(tag) for tag in (
+    'w:hyperlink', 'w:smartTag', 'w:dir', 'w:bdo', 'w:customXml'))
 #: The properties of an element that can hold runs.
 _PROPERTIES = tuple(qn(tag) for tag in (
     'w:pPr', 'w:rPr', 'w:sdtPr', 'w:sdtEndPr', 'w:smartTagPr', 'w:customXmlPr'))
@@ -46,6 +47,7 @@ _SYM = qn('w:sym')
 _BREAKS = (qn('w:br'), qn('w:cr'))
 _FLDCHAR = qn('w:fldChar')
 _FLDCHARTYPE = qn('w:fldCharType')
+_FLDSIMPLE = qn('w:fldSimple')
 #: Why an edit of the result of a field is an error.
 IN_FIELD = (
     'the edit is inside a field, so Word would undo it: use flatten_fields() '
@@ -302,7 +304,46 @@ class CT_P(BaseOxmlElement):
         Whether this paragraph has something in it that can make an edit raise
         for a part of the text only.
         """
-        return next(self.iter(_FLDCHAR, _SDT), None) is not None
+        return next(self.iter(_FLDCHAR, _FLDSIMPLE, _SDT), None) is not None
+
+    def expand_simple_fields(self):
+        """
+        Write each ``<w:fldSimple>`` of this paragraph as a complex field,
+        which is the same field in a longer form (17.16.18 and 17.16.19). An
+        edit calls this first, so that it knows only one kind of field.
+        """
+        for field in list(self.iter(_FLDSIMPLE)):
+            if any(ancestor.tag in DELETED or ancestor.tag == _TXBXCONTENT
+                    for ancestor in takewhile(
+                        lambda e: e is not self, field.iterancestors())):
+                continue
+            result = next(iter_runs(field), None)
+            rPr = result.rPr if result is not None else None
+
+            def mark(tag, **attrs):
+                r = OxmlElement('w:r')
+                if rPr is not None:
+                    r.append(deepcopy(rPr))
+                r.append(OxmlElement(tag, attrs={
+                    qn('w:' + name): value for name, value in attrs.items()}))
+                field.addprevious(r)
+                return r[-1]
+
+            begin = mark('w:fldChar', fldCharType='begin', **{
+                name: field.get(qn('w:' + name))
+                for name in ('fldLock', 'dirty')
+                if field.get(qn('w:' + name)) is not None})
+            instrText = mark('w:instrText')
+            instrText.text = field.get(qn('w:instr'))
+            instrText.set(qn('xml:space'), 'preserve')
+            mark('w:fldChar', fldCharType='separate')
+            for child in list(field):
+                if child.tag == qn('w:fldData'):
+                    begin.append(child)
+                else:
+                    field.addprevious(child)
+            mark('w:fldChar', fldCharType='end')
+            field.getparent().remove(field)
 
     def flatten_fields(self):
         """
@@ -312,6 +353,7 @@ class CT_P(BaseOxmlElement):
         because its other marks are there: see ``flatten_fields`` of the
         document.
         """
+        self.expand_simple_fields()
         self.remove_field_parts([
             part for field in self._whole_fields() for part in field.parts])
 
@@ -339,6 +381,7 @@ class CT_P(BaseOxmlElement):
         Return the *ranges* it replaces, the contents of the runs and the
         characters that change.
         """
+        self.expand_simple_fields()
         ranges, contents, changes = self._changes_for(ranges)
         if self.is_field_cut(contents, changes):
             allow_edit(force, True, IN_FIELD, self.flatten_fields)
@@ -748,15 +791,16 @@ class CT_P(BaseOxmlElement):
 
 def flatten_fields(element):
     """
-    Replace each complex field in *element* with its result, also a field that goes
+    Replace each field in *element* with its result, also a field that goes
     on in another paragraph. A field cannot cross the edge of a text box or a
     note, so each has its own fields. A mark without the others of its field
     stays, and does not hide what comes after it.
     """
-    if next(element.iter(_FLDCHAR), None) is None:
+    if next(element.iter(_FLDCHAR, _FLDSIMPLE), None) is None:
         return
     stories = {}  # (paragraph, child) by the text box or note
     for p in element.iter(_P):
+        p.expand_simple_fields()
         stories.setdefault(next(p.iterancestors(_STORIES), element), []).extend(
             (p, child) for r in p.all_runs for child in r
             if child.tag != _RPR)
@@ -785,9 +829,13 @@ def clear_runs(element):
     """
     p = next(element.iterancestors(_P, _TXBXCONTENT), None)
     if p is not None and p.tag == _P:
+        p.expand_simple_fields()
         p.clear_runs(list(iter_runs(element)))
         return
-    runs = [r for p in element.iter(_P) for r in p.all_runs]
+    runs = []
+    for p in element.iter(_P):
+        p.expand_simple_fields()
+        runs.extend(p.all_runs)
     marks = [child for r in runs for child in r if _mark_type(child)]
     if len(_marks_of_whole_fields(marks)) < len(marks):
         raise ValueError(IN_FIELD)

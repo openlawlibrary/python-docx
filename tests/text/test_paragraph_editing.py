@@ -305,12 +305,6 @@ class DescribeParagraphEditing_Structure(object):
         ('w:permStart{w:id=1},w:permEnd{w:id=1}',                 0),
         ('w:proofErr{w:type=spellStart},w:proofErr{w:type=spellEnd}', 0),
     ])
-    @pytest.mark.fails_for(
-        cases=[
-            'w:bdo{w:val=rtl}/w:r/w:t"xy"-2', 'w:customXml{w:element=x}/w:r/w:t"xy"-2',
-            'w:dir{w:val=rtl}/w:r/w:t"xy"-2',
-        ],
-        raises=(AssertionError, ValueError), reason='a split copies what is not a run')
     def it_keeps_an_element_whole_and_in_place_when_split(
             self, between, length):
         cxml = 'w:p/(w:r/w:t"ab",%s,w:r/w:t"cd")' % between
@@ -1179,9 +1173,6 @@ class DescribeParagraphEditing_EmptyWrappers(object):
         'w:dir{w:val=rtl}', 'w:bdo{w:val=rtl}', 'w:customXml{w:element=x}',
         'w:hyperlink{w:anchor=x}/w:ins{w:id=1,w:author=A}',
     ])
-    @pytest.mark.fails_for(
-        cases=['w:bdo{w:val=rtl}', 'w:customXml{w:element=x}', 'w:dir{w:val=rtl}'],
-        raises=(AssertionError, ValueError), reason='only the run is removed')
     def it_removes_a_wrapper_with_its_last_text(self, wrapper):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",%s/w:r/w:t"cd")' % wrapper), None)
@@ -1508,9 +1499,6 @@ class DescribeParagraphEditing_SimpleField(object):
         lambda p: p.split(4),
         lambda p: p.strip('abxy'),
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, ValueError),
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_is_edited_like_its_long_form(self, edit):
         results = []
         for cxml in (self._SHORT % self._RESULT, self._LONG):
@@ -1523,18 +1511,12 @@ class DescribeParagraphEditing_SimpleField(object):
     @pytest.mark.parametrize('edit', [
         lambda p: p.insert_text(3, 'z'), lambda p: p.split(3),
         lambda p: p.replace_char('y', 'z')])
-    @pytest.mark.xfail(
-        raises=(TypeError, pytest.fail.Exception),
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_cannot_be_cut(self, edit):
         paragraph = Paragraph(element(self._SHORT % self._RESULT), None)
         with pytest.raises(ValueError, match='inside a field'):
             edit(paragraph)
         assert paragraph.text == 'abxycd'
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_keeps_its_settings(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:t"ab",w:fldSimple{w:instr=X,w:fldLock=1,w:dirty=1}/('

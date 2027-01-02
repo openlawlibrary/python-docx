@@ -64,9 +64,6 @@ class DescribeDocument_flatten_fields(object):
         assert not document.element.xpath('//w:fldChar | //w:instrText')
         assert paragraphs[2].runs == []
 
-    @pytest.mark.xfail(
-        raises=(AssertionError, AttributeError),
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_flattens_the_short_form_of_a_field(self):
         document = Document()
         (paragraph,) = _add(
@@ -238,18 +235,12 @@ class DescribeRun_InASimpleField(object):
         lambda run: setattr(run, 'text', ''), lambda run: run.clear(),
         lambda run: run.add_text('9')],
         ids=['text', 'no text', 'clear', 'add_text'])
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_cannot_change_a_part_of_the_field(self, edit):
         paragraph = _p(_text('a') + _simple(_text('1') + _text('0')))
         with pytest.raises(ValueError):
             edit(paragraph.runs[1])
         assert paragraph.run_text == 'a10'
 
-    @pytest.mark.xfail(
-        raises=IndexError,
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_takes_the_field_with_it_when_it_is_cleared(self):
         paragraph = _p(_text('a') + _simple(_text('10')))
         paragraph.runs[1].clear()
@@ -263,9 +254,6 @@ class DescribeSdt_WithAField(object):
     @pytest.mark.parametrize('field', [
         _B + _code('REF x') + _S + _text('10') + _E, _simple(_text('10'))],
         ids=['complex', 'simple'])
-    @pytest.mark.fails_for(
-        cases=['simple'], raises=AssertionError,
-        reason='text inside direction marks, simple fields and custom XML is not read')
     def it_can_be_cleared_with_a_whole_field(self, field):
         paragraph = _p(
             '<w:sdt><w:sdtContent>%s</w:sdtContent></w:sdt>'
