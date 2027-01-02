@@ -36,9 +36,6 @@ class DescribeRun(object):
         assert [run.bold for run in paragraph.runs][:-1] == [
             True for text in expected if text]
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_a_split_inside_an_unknown_symbol(self):
         cxml = 'w:p/w:r/(w:t"a",w:sym{w:font=Symbol,w:char=F0B7},w:t"b")'
         paragraph = Paragraph(element(cxml), None)
@@ -56,8 +53,6 @@ class DescribeRun(object):
         run.text = 'x'
         assert Paragraph(p, None).run_text == 'x'
 
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit rebuilds the run and loses what is not text')
     def it_raises_on_a_split_at_a_negative_position(self):
         with pytest.raises(ValueError):
             Run(element('w:r/w:t"ab"'), None).split(-1)
@@ -82,9 +77,6 @@ class DescribeRun(object):
         Run(p[1], None).text = 'Q'
         assert Paragraph(p, None).run_text == 'Q12'
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_an_element_when_text_is_set_on_both_sides_of_it(self):
         run = Run(element('w:r/w:tab{w:x=1}'), None)
         run.text = 'a\tb'
@@ -108,26 +100,17 @@ class DescribeRun(object):
         Run(p[0], None).text = 'ab'
         assert p.xml == xml('w:p/w:r/w:t"ab"')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_the_equal_end_of_a_text_with_tabs(self):
         run = Run(element(
             'w:r/(w:tab,w:t"a",w:tab,w:tab{w:x=1},w:t"a")'), None)
         run.text = 'a\ta'
         assert run._r.xml == xml('w:r/(w:t"a",w:tab{w:x=1},w:t"a")')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_keeps_the_first_of_two_breaks_that_become_one(self):
         run = Run(element('w:r/(w:br{w:type=page},w:br)'), None)
         run.text = '\n'
         assert run._r.xml == xml('w:r/w:br{w:type=page}')
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_changes_the_texts_between_many_breaks_in_reasonable_time(self):
         run = Run(element('w:r/(%s)' % ','.join(
             ['w:t"ab"', 'w:br{w:type=page}'] * 1000)), None)
@@ -138,9 +121,6 @@ class DescribeRun(object):
         assert run.text == 'aQ\n' * 1000
         assert len(run._r.xpath('w:br[@w:type="page"]')) == 1000
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit rebuilds the run and loses what is not text')
     def it_compares_a_long_text_with_a_tab_in_reasonable_time(self):
         run = Run(element('w:r/(w:t"ab",w:tab{w:x=1},w:t"cd")'), None)
         text = '[ab] ' * 3000 + '\t' + '[cd] ' * 3000
@@ -228,9 +208,6 @@ class DescribeRun(object):
         InlineShape_.assert_called_once_with(inline)
         assert picture is picture_
 
-    @pytest.mark.fails_for(
-        cases=['clear_fixture3'], raises=AssertionError,
-        reason='an edit rebuilds the run from its text')
     def it_can_remove_its_content_but_keep_formatting(self, clear_fixture):
         run, expected_xml = clear_fixture
         _run = run.clear()
@@ -250,9 +227,6 @@ class DescribeRun(object):
         texts = [Run(r, None).text for r in p.xpath('./w:r')]
         assert texts == ['', '', '', 'result', '']
 
-    @pytest.mark.fails_for(
-        cases=['text_set_fixture4'], raises=AssertionError,
-        reason='an edit rebuilds the run from its text')
     def it_can_replace_the_text_it_contains(self, text_set_fixture):
         run, text, expected_xml = text_set_fixture
         run.text = text

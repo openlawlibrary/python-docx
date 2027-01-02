@@ -93,17 +93,18 @@ class Run(Parented, BookmarkParent):
         """
         Splits run at the given position in the text.
         Created runs will have the same styling.
-        Returns a pair of new runs.
+        Returns a pair of runs, with |None| for one without text. Raises
+        |ValueError| for a negative position.
         """
+        if pos < 0:
+            raise ValueError('position %d is negative' % pos)
         if pos == 0:
             return None, self
         elif pos >= len(self.text):
             return self, None
-        next_run = self.clone()
-        next_run.text = self.text[pos:]
-        self.text = self.text[:pos]
-        self._r.addnext(next_run._r)
-        return self, next_run
+        next_r = self._r.split(pos)
+        self._r.addnext(next_r)
+        return self, Run(next_r, self._parent)
 
     def add_fldChar(self, fldCharType="begin"):
         """
@@ -199,17 +200,18 @@ class Run(Parented, BookmarkParent):
         String formed by concatenating the text equivalent of each run
         content child element into a Python string. Each ``<w:t>`` element
         adds the text characters it contains. A ``<w:tab/>`` element adds
-        a ``\\t`` character. A ``<w:cr/>`` or ``<w:br>`` element each add
-        a ``\\n`` character. Note that a ``<w:br>`` element can indicate
+        a ``\\t`` character, a ``<w:cr/>`` a ``\\r`` and a ``<w:br>`` a
+        ``\\n`` character. Note that a ``<w:br>`` element can indicate
         a page break or column break as well as a line break. All ``<w:br>``
         elements translate to a single ``\\n`` character regardless of their
         type. All other content child elements, such as ``<w:drawing>``, are
         ignored.
 
         Assigning text to this property has the reverse effect, translating
-        each ``\\t`` character to a ``<w:tab/>`` element and each ``\\n`` or
-        ``\\r`` character to a ``<w:cr/>`` element. Any existing run content
-        is replaced. Run formatting is preserved.
+        each ``\\t`` character to a ``<w:tab/>`` element, each ``\\n`` to a
+        ``<w:br/>`` and each ``\\r`` to a ``<w:cr/>`` element. Any existing run content
+        is replaced, except that content that is not text, such as a picture
+        or a note reference, keeps its place. Run formatting is preserved.
         """
         return self._r.text
 
