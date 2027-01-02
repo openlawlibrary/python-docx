@@ -407,9 +407,6 @@ class CT_TblPr(BaseOxmlElement):
     def autofit(self, value):
         tblLayout = self.get_or_add_tblLayout()
         tblLayout.type = 'autofit' if value else 'fixed'
-        if value is True:
-            tblW = self.get_or_add_tblW()
-            tblW.type = 'auto'
 
     @property
     def borders(self):
@@ -463,8 +460,10 @@ class CT_TblPr(BaseOxmlElement):
 
     @width.setter
     def width(self, value):
-        w = self.get_or_add_tblW()
-        w.width = value
+        if value is None:
+            self._remove_tblW()
+        else:
+            self.get_or_add_tblW().width = value
 
 
 class CT_TblWidth(BaseOxmlElement):
@@ -1059,8 +1058,10 @@ class CT_TcPr(BaseOxmlElement):
 
     @width.setter
     def width(self, value):
-        tcW = self.get_or_add_tcW()
-        tcW.width = value
+        if value is None:
+            self._remove_tcW()
+        else:
+            self.get_or_add_tcW().width = value
 
 
 class CT_TrPr(BaseOxmlElement):
