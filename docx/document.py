@@ -9,6 +9,7 @@ from docx.bookmark import Bookmarks
 from .enum.section import WD_SECTION
 from .enum.text import WD_BREAK
 from .oxml.notes import note_reference_marks
+from .oxml.text.paragraph import flatten_fields
 from .section import Section, Sections
 from .shared import ElementProxy, Emu, lazyproperty
 
@@ -272,6 +273,19 @@ class Document(ElementProxy):
         Inserts a newly created endnote to |Endnotes|.
         """
         return self._part.endnotes.add_endnote(endnote_reference_ids)
+
+    def flatten_fields(self):
+        """
+        Replace each complex field with the text it shows, such as a page number or a
+        table of contents. Word does not update that text any more. That is
+        what *force* of an edit does in one paragraph. Call it before edits of
+        a document that will not be saved. A field without an end stays, and
+        so do the fields in comments, which this library does not read.
+        """
+        for part in self._part.package.iter_parts():
+            element = getattr(part, 'element', None)
+            if element is not None:
+                flatten_fields(element)
 
     @property
     def _block_width(self):

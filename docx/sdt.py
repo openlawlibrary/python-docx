@@ -6,6 +6,7 @@ from .shared import ElementProxy
 
 from enum import Enum, auto
 from .blkcntnr import BlockItemContainer
+from .oxml.text.paragraph import clear_runs
 
 class SdtType(Enum):
     """
@@ -102,8 +103,7 @@ class _SdtContentBase(BlockItemContainer):
         """
         Removes all content including placeholder text.
         """
-        for r in self._element.iter_runs():
-            r.clear_content()
+        clear_runs(self._element)
 
     @property
     def text(self):

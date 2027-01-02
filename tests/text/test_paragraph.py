@@ -58,15 +58,6 @@ class DescribeParagraph(object):
         ((2, 5), 'arb'), ((3, 5), 'arb'), ((0, 2), 'arb'), ((0, 4), 'arb'),
         ((1, 2), 'arb'), ((0, 5), 'arb'),
     ])
-    @pytest.mark.fails_for(
-        cases=[
-            'inside0-arb-w:hyperlink{w:anchor=x}', 'inside0-arb-w:sdt/w:sdtContent',
-            'inside0-arb-w:smartTag{w:element=x}',
-            'inside4-arb-w:hyperlink{w:anchor=x}', 'inside4-arb-w:sdt/w:sdtContent',
-            'inside4-arb-w:smartTag{w:element=x}',
-        ],
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_reads_a_field_that_crosses_the_edge_of_another_element(
             self, wrapper, inside, expected):
         start, end = inside
@@ -350,9 +341,6 @@ class DescribeParagraph(object):
         strip(paragraph)
         assert paragraph._p.xml == xml(p_cxml)
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_strips_the_text_in_a_field_only_when_it_is_forced(self):
         cxml = 'w:p/(%s,%s,w:r/w:t" 3 ",%s)' % (
             _FORMATTED_MARK % 'begin', _FORMATTED_MARK % 'separate',
@@ -537,24 +525,6 @@ class DescribeParagraph(object):
         ('w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,'
          'w:t"10",%(end)s),w:r/w:t" of"'),
     ])
-    @pytest.mark.fails_for(
-        but_not=[
-            'field0-<lambda>- of', 'field0-<lambda>-Page  of0', 'field0-<lambda>-Pagxf',
-            'field0-<lambda>-',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>- of',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>-Page  of0',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>-Page  of1',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>-Page  of2',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>-Pagxf',
-            'w:r/w:t"Page ",w:r/(%(begin)s,w:instrText"PAGE",%(separate)s,w:t"10",%(en'
-            'd)s),w:r/w:t" of"-<lambda>-',
-        ],
-        raises=AssertionError, reason='an edit turns the fields into plain text')
     def it_keeps_its_fields_when_its_text_is_edited(
             self, field, edit, expected):
         paragraph = Paragraph(element('w:p/(%s)' % field % _FIELD_MARKS), None)
@@ -571,9 +541,6 @@ class DescribeParagraph(object):
         (lambda p, **f: p.strip('Page 1', **f),           '0 of'),
     ])
     @pytest.mark.parametrize('one_run', [False, True])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_an_edit_of_a_part_of_a_field(self, edit, forced, one_run):
         paragraph = Paragraph(_p_with_fields('Page {PAGE|10} of', one_run), None)
         before = paragraph._p.xml
@@ -587,9 +554,6 @@ class DescribeParagraph(object):
         lambda r: setattr(r, 'text', '1'),
         lambda r: setattr(r, 'text', '105'),
     ])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_new_text_of_a_run_in_a_field(self, edit):
         paragraph = Paragraph(_p_with_fields('Page {PAGE|10} of'), None)
         before = paragraph._p.xml
@@ -597,9 +561,6 @@ class DescribeParagraph(object):
             edit(_run_of(paragraph, '10'))
         assert paragraph._p.xml == before
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_a_line_break_in_a_field_that_it_would_replace(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/w:br,w:r/%(begin)s,w:r/%(separate)s,'
@@ -627,12 +588,6 @@ class DescribeParagraph(object):
         ('1}a', lambda p: p.remove_text(0, 1), '}a'),
     ])
     @pytest.mark.parametrize('one_run', [False, True])
-    @pytest.mark.fails_for(
-        but_not=[
-            'False-{A{B|1}|2}c-<lambda>-c', 'False-{A|{B|1}}c-<lambda>-c',
-            'True-{A{B|1}|2}c-<lambda>-c', 'True-{A|{B|1}}c-<lambda>-c',
-        ],
-        raises=AssertionError, reason='an edit turns the fields into plain text')
     def it_keeps_each_field_whole_when_its_text_is_edited(
             self, field, edit, expected, one_run):
         paragraph = Paragraph(_p_with_fields(field, one_run), None)
@@ -640,17 +595,12 @@ class DescribeParagraph(object):
         edit(paragraph)
         assert _with_fields(paragraph) == expected
 
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit turns the fields into plain text')
     def it_leaves_no_empty_runs_where_a_field_was(self):
         paragraph = Paragraph(_p_with_fields('a{PAGE|10}b'), None)
         paragraph.remove_text(1, 3)
         assert paragraph._p.xml == xml(
             'w:p/(w:r/(w:rPr,w:t"a"),w:r/(w:rPr,w:t"b"))')
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_text_beside_a_picture_in_a_field(self):
         paragraph = Paragraph(element(
             'w:p/(w:r/%(begin)s,w:r/w:instrText"REF",w:r/%(separate)s,'
@@ -673,8 +623,6 @@ class DescribeParagraph(object):
         ('{A|1{XE}}c',        (1,),    ['{A|1{XE}}', 'c']),
     ])
     @pytest.mark.parametrize('one_run', [False, True])
-    @pytest.mark.xfail(
-        raises=AssertionError, reason='an edit turns the fields into plain text')
     def it_keeps_each_field_whole_when_split(
             self, field, positions, expected, one_run):
         body = element('w:body')
@@ -690,8 +638,6 @@ class DescribeParagraph(object):
     @pytest.mark.parametrize('field, position', [
         ('abPage {PAGE|10} of', 8), ('ab{A|{B|1}2}c', 3), ('ab{A|1{B|2}}c', 3),
     ])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='an edit turns the fields into plain text')
     def it_raises_on_a_split_or_an_insert_inside_a_field(
             self, field, position, edit):
         body = element('w:body')
@@ -704,26 +650,18 @@ class DescribeParagraph(object):
     @pytest.mark.parametrize('text, start, expected', [
         ('a{TOC|bc', 1, 'a{TOC|'), ('bc}a', 0, '}a'),
     ])
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit turns the fields into plain text')
     def it_keeps_the_marks_of_a_field_that_spans_paragraphs(
             self, text, start, expected):
         paragraph = Paragraph(_p_with_fields(text), None)
         paragraph.remove_text(start, start + 2, force=True)
         assert _with_fields(paragraph) == expected
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_raises_on_an_edit_of_a_field_that_goes_on(self):
         paragraph = Paragraph(_p_with_fields('a{TOC|bc'), None)
         with pytest.raises(ValueError):
             paragraph.remove_text(1, 3)
         assert _with_fields(paragraph) == 'a{TOC|bc'
 
-    @pytest.mark.xfail(
-        raises=AssertionError,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_gives_every_run_also_those_with_only_a_part_of_a_field(self):
         paragraph = Paragraph(_p_with_fields('a{X|1}b{TC}'), None)
         assert len(paragraph.runs) == len(paragraph._p.r_lst) == 10
@@ -742,8 +680,6 @@ class DescribeParagraph(object):
         paragraph._p.r_lst[3].add_t('')
         assert _with_fields(paragraph.strip()) == 'a'
 
-    @pytest.mark.xfail(
-        raises=TypeError, reason='an edit turns the fields into plain text')
     def it_can_be_forced_to_split_inside_a_field(self):
         body = element('w:body')
         body.append(_p_with_fields('Page {PAGE|10} of'))
@@ -762,9 +698,6 @@ class DescribeParagraph(object):
         # the end of a field that starts in an earlier one
         ('a{X|bc}d}e', 2, 'abxcd}e', ['ab', 'cd}e']),
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, TypeError),
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_keeps_a_field_that_spans_paragraphs_when_it_is_forced(
             self, text, position, inserted, parts):
         paragraph = Paragraph(_p_with_fields(text), None)
@@ -776,9 +709,6 @@ class DescribeParagraph(object):
         assert [_with_fields(para) for para in paras] == parts
 
     @pytest.mark.parametrize('one_run', [False, True])
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='an edit turns the fields into plain text, or cuts one')
     def it_makes_plain_text_of_a_field_with_another_in_its_code(
             self, one_run):
         paragraph = Paragraph(
@@ -793,9 +723,6 @@ class DescribeParagraph(object):
         lambda p: p.split(5, force=True)[1],
         lambda p: p.insert_text(5, 'x', force=True),
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, TypeError),
-        reason='an edit turns the fields into plain text')
     def it_keeps_its_fields_when_force_is_not_needed(self, edit):
         body = element('w:body')
         body.append(_p_with_fields('Page {PAGE|10} of'))
