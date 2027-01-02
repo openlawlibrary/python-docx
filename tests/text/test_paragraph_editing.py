@@ -143,8 +143,6 @@ class DescribeParagraphEditing_Numbered(object):
         ('ab 1',             '1',   '9',   'ab 9'),
         ('ab',               '1.',  'X',   'ab'),
     ])
-    @pytest.mark.xfail(
-        raises=(AssertionError, IndexError), reason='the edit counts the list number')
     def it_replaces_text_of_a_numbered_paragraph(
             self, text, old, new, expected):
         paragraph = _document_with_list(text).paragraphs[0]
@@ -169,8 +167,6 @@ class DescribeParagraphEditing_Numbered(object):
         paragraphs = _document_with_list('abcd').paragraphs[0].split(1, 3)
         assert [p.run_text for p in paragraphs] == ['a', 'bc', 'd']
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception, reason='the edit counts the list number')
     def it_raises_on_a_range_to_remove_that_is_longer_than_the_text(self):
         paragraph = _document_with_list('ab').paragraphs[0]
         with pytest.raises(ValueError):
@@ -911,9 +907,6 @@ class DescribeParagraphEditing_Positions(object):
             paragraph.insert_text(position, 'x')
         assert paragraph.text == 'ab'
 
-    @pytest.mark.xfail(
-        raises=pytest.fail.Exception,
-        reason='the positions count the number of the item')
     def it_raises_on_an_insert_beyond_the_text_of_a_list_item(self):
         paragraph = _document_with_list('abcd').paragraphs[0]
         with pytest.raises(ValueError):
